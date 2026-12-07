@@ -3,11 +3,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   WORKBENCH_CAPTURES_DIR,
+  WORKBENCH_EMPTY_PAGE,
+  WORKBENCH_ENV,
+  WORKBENCH_FEEDBACK_PREFIX,
   WORKBENCH_FILE,
   WORKBENCH_INSTRUCTIONS,
   WORKBENCH_MAX_BYTES,
   WORKBENCH_SKELETON,
   WORKBENCH_TOKENS,
+  agentPageOf,
+  paneOfPageFile,
   parseWorkbench,
   wantsUser
 } from './workbench'
@@ -27,18 +32,38 @@ function page(...sections: string[]): string {
 }
 
 describe('the workbench contract', () => {
-  it('ships a skeleton that parses as one working task', () => {
-    expect(parseWorkbench(WORKBENCH_SKELETON)).toEqual([
+  it('ships a skeleton whose example is not mistaken for a task', () => {
+    expect(parseWorkbench(WORKBENCH_SKELETON)).toEqual([])
+    expect(parseWorkbench(WORKBENCH_EMPTY_PAGE)).toEqual([])
+  })
+
+  it('ships a skeleton that reads as one working task once an agent names it', () => {
+    expect(parseWorkbench(WORKBENCH_SKELETON.replace('your-task-slug', 'fix-login'))).toMatchObject([
       {
-        agent: 'claude: your-task-slug',
+        agent: 'claude: fix-login',
         title: 'Task',
         status: 'working',
         now: 'Describe the step you are on.',
         counts: { done: 0, working: 1, queued: 1 },
         question: null,
-        captures: 0
+        steps: [
+          { text: 'Current step', state: 'working' },
+          { text: 'Next step', state: 'queued' }
+        ]
       }
     ])
+  })
+
+  it('tells agents where their own page is, and how the user’s comments arrive', () => {
+    expect(WORKBENCH_INSTRUCTIONS).toContain(WORKBENCH_ENV)
+    expect(WORKBENCH_INSTRUCTIONS).toContain(WORKBENCH_FEEDBACK_PREFIX)
+  })
+
+  it('names a pane’s page and reads the pane back out of the name', () => {
+    expect(agentPageOf('p_1f3c')).toBe('.workbench/p_1f3c.html')
+    expect(paneOfPageFile('p_1f3c.html')).toBe('p_1f3c')
+    expect(paneOfPageFile('after.png')).toBeNull()
+    expect(paneOfPageFile('../x.html')).toBeNull()
   })
 
   it('ends the instructions with the skeleton, so an agent can create the page', () => {
@@ -85,7 +110,10 @@ describe('parseWorkbench', () => {
         now: 'Waiting on which page to return to.',
         counts: { done: 2, working: 0, queued: 1 },
         question: 'Should sign-in return to the last page or the dashboard?',
-        captures: 0
+        captures: 0,
+        steps: [],
+        media: [],
+        artifacts: []
       }
     ])
   })
@@ -116,8 +144,39 @@ describe('parseWorkbench', () => {
 
   it('falls back to the agent for a section with no heading, and nulls for missing parts', () => {
     expect(parseWorkbench(section('data-agent="claude: bare"', '<p>hi</p>'))).toEqual([
-      { agent: 'claude: bare', title: 'claude: bare', status: 'working', now: null, counts: null, question: null, captures: 0 }
+      { agent: 'claude: bare', title: 'claude: bare', status: 'working', now: null, counts: null, question: null, captures: 0, steps: [], media: [], artifacts: [] }
     ])
+  })
+
+  it('reads the plan, the captures and the artifacts', () => {
+    const [task] = parseWorkbench(
+      section(
+        'data-agent="claude: ui" data-status="working"',
+        `<ul class="progress">
+           <li data-state="done">Layout</li>
+           <li data-state="working">Theme &amp; <b>reset</b></li>
+           <li data-state="queued">Tests</li>
+           <li>not a step</li>
+         </ul>
+         <img src="settings.png" alt="Settings on the Mac">
+         <video src='flow.mp4' title="Reset flow" controls></video>
+         <img alt="no source">
+         <a href="../src/Settings.tsx">Settings.tsx</a> <a href="#top">top</a>
+         <a href="../src/Settings.tsx">again</a>`
+      )
+    )
+    expect(task.steps).toEqual([
+      { text: 'Layout', state: 'done' },
+      { text: 'Theme & reset', state: 'working' },
+      { text: 'Tests', state: 'queued' }
+    ])
+    // No counts line: the plan is counted instead.
+    expect(task.counts).toEqual({ done: 1, working: 1, queued: 1 })
+    expect(task.media).toEqual([
+      { kind: 'image', src: 'settings.png', caption: 'Settings on the Mac' },
+      { kind: 'video', src: 'flow.mp4', caption: 'Reset flow' }
+    ])
+    expect(task.artifacts).toEqual([{ href: '../src/Settings.tsx', label: 'Settings.tsx' }])
   })
 
   it('skips sections that are not tasks, and commented-out ones', () => {

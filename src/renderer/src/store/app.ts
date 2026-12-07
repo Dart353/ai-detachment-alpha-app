@@ -43,7 +43,7 @@ import {
 } from '../lib/archive'
 import { rememberWorkspace } from '../lib/recents'
 import { baseName, uid } from '../lib/ids'
-import { workbenchPathOf } from '../lib/workbench'
+import { agentPagePathOf, workbenchPathOf } from '../lib/workbench'
 import {
   applyPresetById,
   dropPaneOnZone,
@@ -150,6 +150,8 @@ export interface AppState {
   addPane: (wsId: string, init: PaneInit, zoneId?: string, opts?: AddPaneOpts) => string
   /** Open (or focus) the workspace's workbench page in a viewer pane. */
   openWorkbench: (wsId: string) => string
+  /** Open (or focus) one Claude pane's own workbench in a viewer pane. */
+  openAgentWorkbench: (paneId: string) => string
   closePane: (paneId: string) => void
   renamePane: (paneId: string, name: string) => void
   setPaneColor: (paneId: string, color: string | undefined) => void
@@ -580,6 +582,17 @@ export const useApp = create<AppState>()((set, get) => ({
       kind: 'viewer',
       name: 'Workbench',
       filePath: workbenchPathOf(workspace.rootDir)
+    })
+  },
+
+  openAgentWorkbench: (paneId) => {
+    const workspace = workspaceOfPane(get().workspaces, paneId)
+    const pane = workspace?.panes.find((candidate) => candidate.id === paneId)
+    if (!workspace || !pane) return ''
+    return get().addPane(workspace.id, {
+      kind: 'viewer',
+      name: `${pane.name} workbench`,
+      filePath: agentPagePathOf(workspace.rootDir, paneId)
     })
   },
 

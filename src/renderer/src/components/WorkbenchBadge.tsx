@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { useRuntime } from '../store/runtime'
-import { wantingSections } from '../lib/workbench'
+import { useApp } from '../store/app'
+import { liveTasks, wantingSections } from '../lib/workbench'
 import './WorkbenchBadge.css'
 
 export interface WorkbenchBadgeProps {
@@ -10,12 +11,21 @@ export interface WorkbenchBadgeProps {
 }
 
 /**
- * How many tasks on a workspace's workbench are waiting on the user. Nothing
+ * How many of a workspace's workbench tasks are waiting on the user. Nothing
  * at all when none are: a quiet workspace shows no chip.
  */
 export function WorkbenchBadge({ rootDir, compact }: WorkbenchBadgeProps): JSX.Element | null {
   // A number, so a page rewrite that leaves the count alone re-renders nothing.
-  const count = useRuntime((state) => wantingSections(state.workbench[rootDir]).length)
+  // A string, so the selector is stable while the set of panes is.
+  const paneIds = useApp((state) =>
+    state.workspaces
+      .filter((workspace) => workspace.rootDir === rootDir)
+      .flatMap((workspace) => workspace.panes.map((pane) => pane.id))
+      .join(',')
+  )
+  const count = useRuntime(
+    (state) => wantingSections(liveTasks(state.workbench[rootDir], new Set(paneIds.split(',')))).length
+  )
   return <NeedsYouChip count={count} compact={compact} />
 }
 

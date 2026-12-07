@@ -49,7 +49,7 @@ export function buildHostSnapshot(inputs: HostSnapshotInputs): HostSnapshot {
       name: workspace.name,
       rootDir: workspace.rootDir,
       layout: wireLayout(workspace),
-      ...wireWorkbench(inputs.workbench?.[workspace.rootDir]),
+      ...wireWorkbench(inputs.workbench?.[workspace.rootDir], workspace.panes),
       panes: workspace.panes.map((pane) => {
         const session = inputs.sessions[pane.id]
         const status = wireStatus(pane, inputs.status[pane.id] ?? 'idle', session, inputs.now)
@@ -100,11 +100,16 @@ function wireLayout(workspace: Workspace): FeedLayout {
  * parsed text: no markup, no file names of its captures, only how many there are.
  */
 function wireWorkbench(
-  snapshot: WorkbenchSnapshot | undefined
+  snapshot: WorkbenchSnapshot | undefined,
+  panes: readonly Pane[]
 ): { workbench?: FeedWorkbenchTask[] } {
   if (!snapshot?.exists) return {}
+  // A closed pane's page stays on disk; its tasks are nobody's any more.
+  const open = new Set(panes.map((pane) => pane.id))
   return {
-    workbench: snapshot.sections.map((section) => ({
+    workbench: snapshot.sections
+      .filter((section) => section.paneId === null || open.has(section.paneId))
+      .map((section) => ({
       agent: section.agent,
       title: section.title,
       status: section.status,

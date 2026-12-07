@@ -207,7 +207,23 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /* === Workbench (the live page agents keep in a workspace) === */
 
-export type { WorkbenchSection, WorkbenchStatus } from './workbench'
+export type {
+  WorkbenchArtifact,
+  WorkbenchMedia,
+  WorkbenchSection,
+  WorkbenchStatus,
+  WorkbenchStep
+} from './workbench'
+
+/** One task as read off a page: the section, plus which page and whose. */
+export interface WorkbenchTask extends WorkbenchSection {
+  /** The page it is on, relative to the workspace root, '/'-separated. */
+  page: string
+  /** The Claude pane whose page that is; null on the shared root page. */
+  paneId: string | null
+  /** The page's modification time, epoch ms. */
+  updatedAt: number
+}
 
 /**
  * The installed rule, as compared with the one this build ships:
@@ -221,7 +237,7 @@ export type WorkbenchRulesState = 'missing' | 'current' | 'outdated' | 'modified
 /** What a workspace folder has of the workbench. */
 export interface WorkbenchSetupState {
   rules: WorkbenchRulesState
-  /** `workbench.html` exists at the root. */
+  /** The root `workbench.html` exists. */
   page: boolean
   /** The page, captures and rule are kept out of git; null when the folder is not in a repo. */
   excluded: boolean | null
@@ -231,12 +247,14 @@ export type WorkbenchSetupResult =
   | { ok: true; state: WorkbenchSetupState }
   | { ok: false; error: string }
 
-/** The page as last read from disk, pushed whenever an agent rewrites it. */
+/** A workspace's pages as last read from disk, pushed whenever an agent rewrites one. */
 export interface WorkbenchSnapshot {
   /** The workspace root, in stored form. */
   rootDir: string
+  /** Any page exists: the root one or an agent's. */
   exists: boolean
-  sections: WorkbenchSection[]
+  /** Every task on every page: the root page first, then each agent's. */
+  sections: WorkbenchTask[]
   /** epoch ms of the read */
   readAt: number
 }
@@ -625,6 +643,8 @@ export interface SpawnOpts {
   /** Full command line; absent means the pane kind's default. */
   command?: string
   accountId?: string
+  /** `claude` panes: the stored-form path of the pane's own workbench page. */
+  workbenchFile?: string
   /** Set when this PTY is a token-minting run rather than a pane. */
   mint?: { configDir: string }
   cols?: number

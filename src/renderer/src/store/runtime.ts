@@ -49,6 +49,8 @@ export interface RuntimeState {
   notificationsHeldUntil: number
   /** Workspace root → its workbench page as last read. Roots, not ids: main watches folders. */
   workbench: Record<string, WorkbenchSnapshot>
+  /** Task key → the comments sent to its agent this session, oldest first. */
+  workbenchNotes: Record<string, WorkbenchNote[]>
 
   noteActivity: (paneId: string, at?: number) => void
   setSessions: (updates: SessionInfo[]) => void
@@ -63,6 +65,8 @@ export interface RuntimeState {
   setHooksInstalled: (installed: boolean) => void
   holdNotifications: (ms?: number) => void
   setWorkbench: (snapshot: WorkbenchSnapshot) => void
+  /** Remember a comment the user sent from a workbench, under its task's key. */
+  noteWorkbenchFeedback: (taskKey: string, note: WorkbenchNote) => void
   forgetWorkbench: (rootDir: string) => void
 }
 
@@ -171,6 +175,16 @@ function sameStatus(a: Record<string, PaneStatus>, b: Record<string, PaneStatus>
 }
 
 /** Drop one key from a record, returning a new one (or the same when absent). */
+/** A comment the user left on a workbench task, as the view lists it back. */
+export interface WorkbenchNote {
+  /** What it was about, e.g. `step "Tests"`. */
+  about: string
+  text: string
+  at: number
+}
+
+const MAX_NOTES_PER_TASK = 20
+
 function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record
   const next = { ...record }
@@ -191,6 +205,7 @@ export const useRuntime = create<RuntimeState>()((set, get) => ({
   hooksInstalled: false,
   notificationsHeldUntil: 0,
   workbench: {},
+  workbenchNotes: {},
 
   noteActivity: (paneId, at = Date.now()) => {
     activityAt.set(paneId, at)
@@ -263,5 +278,12 @@ export const useRuntime = create<RuntimeState>()((set, get) => ({
     set({ notificationsHeldUntil: Date.now() + ms }),
   setWorkbench: (snapshot) =>
     set((state) => ({ workbench: { ...state.workbench, [snapshot.rootDir]: snapshot } })),
+  noteWorkbenchFeedback: (taskKey, note) =>
+    set((state) => ({
+      workbenchNotes: {
+        ...state.workbenchNotes,
+        [taskKey]: [...(state.workbenchNotes[taskKey] ?? []), note].slice(-MAX_NOTES_PER_TASK)
+      }
+    })),
   forgetWorkbench: (rootDir) => set((state) => ({ workbench: omit(state.workbench, rootDir) }))
 }))

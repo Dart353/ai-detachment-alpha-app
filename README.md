@@ -29,13 +29,18 @@ is read from Claude Code's own transcript rather than guessed at.
   popped out into its own always-on-top window. Tag a todo `@workspace`, make it a
   checklist with Shift+Enter, and send it to a Claude pane: the todo shows that
   pane's status and asks whether to check it off when the turn ends.
-- **Workbench** — a live page per workspace that every Claude session keeps its
-  own section of: what it is doing right now, progress, links to what it made
-  (screenshots and recordings too, when it can capture them) and any question
-  for you. Set it up from a workspace's menu; it opens in a pane, a task waiting
-  on you badges the workspace and rings, and the phone gets the task list as
-  text. Setup writes `.claude/rules/ada-workbench.md`, `workbench.html` and
-  `.workbench/`, all kept out of git via `.git/info/exclude`.
+- **Workbench** — every Claude pane keeps its own live workbench: its plan and
+  where it is in it (subagents' steps included), what it is doing right now,
+  screenshots of the UI as it stands, links to what it made and any question
+  for you. Open one from a Claude pane's menu ("Open workbench"), or all of a
+  workspace's from the workspace menu. Click a step, a capture or any other
+  part and type: the comment goes straight into that agent's pane while it
+  works. A task waiting on you badges the workspace and rings, and the phone
+  gets the task list as text. Setup writes `.claude/rules/ada-workbench.md`,
+  `workbench.html` (for sessions started outside the app) and `.workbench/`
+  (each pane's page, named by `ADA_WORKBENCH`, and its captures), all kept out
+  of git via `.git/info/exclude`. A pane that was already running when the
+  workbench was set up needs a restart to learn where its page is.
 - **Explorer panel**, clickable links, file drop → shell-quoted path, and a pane
   context menu for everything above.
   HTML files open rendered in a sandboxed frame with no network.
