@@ -222,7 +222,28 @@ describe('the workbench in the feed', () => {
               now: 'Waiting',
               counts: { done: 2, working: 1, queued: 1 },
               question: 'Which page?',
-              captures: 2
+              captures: 2,
+              steps: [],
+              media: [],
+              artifacts: [],
+              page: 'workbench.html',
+              paneId: null,
+              updatedAt: 0
+            },
+            {
+              agent: 'claude: gone',
+              title: 'From a closed pane',
+              status: 'needs-input',
+              now: null,
+              counts: null,
+              question: null,
+              captures: 0,
+              steps: [],
+              media: [],
+              artifacts: [],
+              page: '.workbench/p_closed.html',
+              paneId: 'p_closed',
+              updatedAt: 0
             }
           ]
         }

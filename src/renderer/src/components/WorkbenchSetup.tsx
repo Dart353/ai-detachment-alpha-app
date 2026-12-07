@@ -108,8 +108,9 @@ export function WorkbenchSetupDialog(): JSX.Element {
     >
       <div className="ada-wbs">
         <p className="ada-wbs-lede">
-          Claude sessions in this folder will keep a live page of what they are doing and what
-          they need from you. It opens in a pane, and you are told when a task is waiting on you.
+          Each Claude pane in this folder will keep its own live workbench: its plan and where it
+          is in it, screenshots of the UI as it stands, and what it needs from you. Open it from
+          the pane's menu, comment on any part of it, and the comment goes to that agent.
         </p>
 
         <div className="ada-wbs-label">Adds</div>
@@ -124,12 +125,12 @@ export function WorkbenchSetupDialog(): JSX.Element {
           <li>
             <FileText size={13} aria-hidden />
             <span className="ada-wbs-path">{WORKBENCH_FILE}</span>
-            <span className="ada-wbs-why">{state?.page ? 'already there, kept' : 'the page'}</span>
+            <span className="ada-wbs-why">{state?.page ? 'already there, kept' : 'for sessions started elsewhere'}</span>
           </li>
           <li>
             <FileText size={13} aria-hidden />
             <span className="ada-wbs-path">{WORKBENCH_CAPTURES_DIR}/</span>
-            <span className="ada-wbs-why">screenshots and recordings</span>
+            <span className="ada-wbs-why">each agent's page and captures</span>
           </li>
         </ul>
 

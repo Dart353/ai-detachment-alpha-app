@@ -11,41 +11,45 @@
  *   • sets newly opened folders up when Settings asks for that.
  */
 import { useEffect, useRef } from 'react'
-import type { WorkbenchSection } from '../../../shared/types'
+import type { WorkbenchTask } from '../../../shared/types'
 import { useApp } from '../store/app'
 import { useRuntime } from '../store/runtime'
 import { shouldDeliver } from '../lib/notify'
 import { playChime } from '../lib/sound'
-import { bellText, isWorkbenchPane, newlyWanting, workbenchBellTarget } from '../lib/workbench'
+import { bellText, newlyWanting, workbenchBellTarget, workbenchScopeOf } from '../lib/workbench'
 
 /** The one subscriber id this window watches every root under; main refcounts per root. */
 const WATCH_ID = 'workbench:app'
 
-/** Is the user looking at this workspace's workbench right now? */
-function watchingWorkbench(rootDir: string): boolean {
+/** Is the user looking at a workbench that shows this task right now? */
+function watchingWorkbench(rootDir: string, task: WorkbenchTask): boolean {
   if (typeof document === 'undefined' || !document.hasFocus() || document.hidden) return false
   const state = useApp.getState()
   if (state.view !== 'grid') return false
   const workspace = state.workspaces.find((candidate) => candidate.id === state.activeWorkspaceId)
   if (!workspace || workspace.rootDir !== rootDir) return false
   const focused = workspace.panes.find((pane) => pane.id === workspace.focusedPaneId)
-  return !!focused && isWorkbenchPane(focused, rootDir)
+  const scope = focused ? workbenchScopeOf(focused, rootDir) : null
+  return !!scope && (scope.kind === 'workspace' || scope.paneId === task.paneId)
 }
 
-function ring(rootDir: string, section: WorkbenchSection): void {
+function ring(rootDir: string, section: WorkbenchTask): void {
   const state = useApp.getState()
   const workspace = state.workspaces.find((candidate) => candidate.rootDir === rootDir)
   if (!workspace) return
+  // Its pane is closed: nobody is waiting, whatever the page left behind says.
+  const agent = workspace.panes.find((pane) => pane.id === section.paneId)
+  if (section.paneId !== null && !agent) return
   const gates = shouldDeliver(state.settings.notifications, 'attention', {
-    focusedAndVisible: watchingWorkbench(rootDir)
+    focusedAndVisible: watchingWorkbench(rootDir, section)
   })
   if (!gates.banner && !gates.sound) return
-  const { title, body } = bellText(workspace.name, section)
+  const { title, body } = bellText(workspace.name, section, agent?.name)
   if (gates.banner) {
     window.api?.showNotification({
       title,
       body,
-      paneId: workbenchBellTarget(workspace.id),
+      paneId: workbenchBellTarget(workspace.id, section.paneId),
       silent: true
     })
   }

@@ -274,6 +274,13 @@ export default function Grid({ workspaceId, active }: GridProps): JSX.Element | 
       onToggleMaximize: () => toggleMaximize(paneId),
       onSetAccount: (accountId) => setPaneAccount(paneId, accountId),
       onStartFresh: () => startFresh(paneId),
+      // Until the folder is set up no agent has been told to keep a page, so the
+      // row asks for that first.
+      onOpenWorkbench: () => {
+        const app = useApp.getState()
+        if (useRuntime.getState().workbench[workspace.rootDir]?.exists) app.openAgentWorkbench(paneId)
+        else app.askWorkbenchSetup(workspace.id)
+      },
       onClose: () => closePane(paneId)
     })
   }

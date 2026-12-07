@@ -25,7 +25,8 @@ import { Code, Eye, FolderOpen } from 'lucide-react'
 import type { FileReadResult } from '../../../shared/types'
 import { useApp } from '../store/app'
 import { useRuntime } from '../store/runtime'
-import { isWorkbenchPane } from '../lib/workbench'
+import { workbenchScopeOf } from '../lib/workbench'
+import { WorkbenchView } from './WorkbenchView'
 import { baseName } from '../lib/ids'
 import { buildFrameDoc, isFrameScrollMessage } from '../lib/pageFrame'
 import { PaneHeader, type MenuAnchor } from './PaneHeader'
@@ -239,8 +240,12 @@ export function ViewerPane({
   const focused = workspace?.focusedPaneId === paneId
   const maximized = workspace?.maximizedPaneId === paneId
   const name = baseName(filePath) || pane.name
+  // A workbench page is drawn by the app from what main parsed out of it; the
+  // file itself (which may not exist yet) is only read for the source view.
+  const scope = workspace ? workbenchScopeOf(pane, workspace.rootDir) : null
+  const asWorkbench = scope !== null && (mode === 'preview' || result?.kind !== 'text')
   const showToggle = (isMarkdown(name) || isHtml(name)) && result?.kind === 'text'
-  const framed = isHtml(name) && mode === 'preview' && result?.kind === 'text'
+  const framed = asWorkbench || (isHtml(name) && mode === 'preview' && result?.kind === 'text')
 
   const classes = ['ada-pane']
   if (focused) classes.push('is-focused')
@@ -249,6 +254,7 @@ export function ViewerPane({
   const reveal = (): void => void window.api.revealPath(filePath)
 
   const renderBody = (): JSX.Element => {
+    if (asWorkbench && scope) return <WorkbenchView workspaceId={workspaceId} scope={scope} />
     if (!filePath) return <div className="ada-viewer-quiet">This pane has no file.</div>
     if (result === null) return <div className="ada-viewer-quiet">Reading…</div>
     if (result.kind === 'text') {
@@ -298,7 +304,7 @@ export function ViewerPane({
         paneId={paneId}
         name={pane.name}
         kind={pane.kind}
-        kindLabel={workspace && isWorkbenchPane(pane, workspace.rootDir) ? 'workbench' : undefined}
+        kindLabel={scope ? 'workbench' : undefined}
         status={status}
         focused={focused}
         maximized={maximized}

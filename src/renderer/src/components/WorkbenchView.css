@@ -1,0 +1,608 @@
+/* The workbench view: a rail of tasks beside the selected one, with the comment
+   box pinned under it. It sizes to its pane, not the window: a narrow pane
+   stacks the rail above the task. */
+
+/* The container the narrow layout is measured against; a container query
+   cannot restyle the container itself, so the layout lives one level in. */
+.ada-wb {
+  container-type: inline-size;
+  height: 100%;
+}
+
+.ada-wb-frame {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  background: var(--ada-bg-window);
+  color: var(--ada-text-secondary);
+  font-family: var(--ada-font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ada-wb button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ada-wb button:focus-visible,
+.ada-wb textarea:focus-visible,
+.ada-wb input:focus-visible {
+  outline: 1px solid var(--ada-accent-pane-border);
+  outline-offset: 1px;
+}
+
+/* The status dot: accent while working, warn when the user is wanted, green once done. */
+.ada-wb-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ada-accent);
+}
+.is-wanting > .ada-wb-dot {
+  background: var(--ada-warn);
+}
+.is-done > .ada-wb-dot {
+  background: var(--ada-done);
+}
+
+.ada-wb-quiet {
+  margin: 0;
+  color: var(--ada-text-dim);
+  font-size: 12px;
+}
+
+/* === empty ================================================================= */
+
+.ada-wb-empty {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--ada-text-muted);
+}
+.ada-wb-empty p {
+  margin: 0;
+  max-width: 380px;
+}
+.ada-wb-empty-title {
+  color: var(--ada-text-primary);
+  font-weight: 600;
+}
+
+/* === rail ================================================================== */
+
+.ada-wb-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  min-height: 0;
+  border-right: 1px solid var(--ada-line-08);
+  background: var(--ada-bg-pane-header);
+}
+
+.ada-wb-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 14px 8px;
+}
+.ada-wb-rail-title {
+  color: var(--ada-text-strong);
+  font-weight: 600;
+}
+.ada-wb-rail-count {
+  color: var(--ada-text-dim);
+  font-size: 11px;
+}
+
+.ada-wb-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 6px;
+  padding: 0 8px;
+  height: 28px;
+  border: 1px solid var(--ada-line-10);
+  border-radius: var(--ada-radius-row);
+  color: var(--ada-text-muted);
+}
+.ada-wb-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ada-text-primary);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.ada-wb-filter:focus-within {
+  border-color: var(--ada-accent-pane-border);
+}
+
+.ada-wb-rail-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 6px 10px;
+}
+.ada-wb-rail-list .ada-wb-quiet {
+  padding: 10px 8px;
+}
+
+.ada-wb-group-head,
+.ada-wb button.ada-wb-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 8px 4px;
+  color: var(--ada-text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ada-wb-group-head.is-wanting {
+  color: var(--ada-warn);
+}
+.ada-wb-group-head span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  letter-spacing: 0;
+}
+
+.ada-wb button.ada-wb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ada-radius-row);
+}
+.ada-wb-row > .ada-wb-dot {
+  margin-top: 7px;
+}
+.ada-wb-row:hover {
+  background: var(--ada-line-05);
+}
+.ada-wb button.ada-wb-row.is-selected {
+  background: var(--ada-accent-row-bg);
+  border-color: var(--ada-accent-row-border);
+}
+.ada-wb-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ada-wb-row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--ada-text-primary);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.ada-wb-row-sub {
+  color: var(--ada-text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ada-wb-row-age {
+  flex: none;
+  color: var(--ada-text-faint);
+  font-size: 10px;
+  line-height: 20px;
+}
+
+/* === the task ============================================================== */
+
+.ada-wb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ada-wb-detail {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 26px 18px;
+  overflow-wrap: anywhere;
+}
+
+.ada-wb-title {
+  /* clear of the pane's source toggle in the corner */
+  margin: 0 28px 6px 0;
+  color: var(--ada-text-strong);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ada-wb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 18px;
+  color: var(--ada-text-muted);
+  font-size: 12px;
+}
+.ada-wb-meta strong {
+  color: var(--ada-text-primary);
+  font-weight: 600;
+}
+.ada-wb-meta.is-wanting strong {
+  color: var(--ada-warn);
+}
+.ada-wb button.ada-wb-owner {
+  text-decoration: underline;
+  text-decoration-color: var(--ada-line-16);
+  text-underline-offset: 3px;
+}
+.ada-wb button.ada-wb-owner:hover {
+  color: var(--ada-text-primary);
+}
+
+.ada-wb button.ada-wb-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid rgba(var(--ada-warn-rgb), 0.4);
+  border-radius: var(--ada-radius-card);
+  background: rgba(var(--ada-warn-rgb), 0.08);
+}
+.ada-wb-ask-head {
+  color: var(--ada-warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ada-wb-ask-text {
+  color: var(--ada-text-primary);
+  font-size: 14px;
+}
+.ada-wb-ask-hint {
+  color: var(--ada-text-dim);
+  font-size: 11px;
+}
+
+.ada-wb-part {
+  margin: 0 0 22px;
+}
+
+.ada-wb-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: var(--ada-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ada-wb-h-count {
+  color: var(--ada-text-dim);
+  font-weight: 400;
+}
+.ada-wb-h-right {
+  margin-left: auto;
+  color: var(--ada-text-muted);
+  font-weight: 400;
+}
+
+/* Anything the comment box can be aimed at. */
+.ada-wb button.ada-wb-pick {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 28px 5px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border: 1px solid transparent;
+  border-radius: var(--ada-radius-row);
+}
+.ada-wb-pick:hover {
+  background: var(--ada-line-05);
+}
+.ada-wb-pick-icon {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  color: var(--ada-text-dim);
+  opacity: 0;
+}
+.ada-wb-pick:hover .ada-wb-pick-icon,
+.ada-wb-pick.is-target .ada-wb-pick-icon {
+  opacity: 1;
+}
+.ada-wb button.is-target,
+.ada-wb-artifacts li.is-target {
+  border-color: var(--ada-accent-row-border);
+  background: var(--ada-accent-row-bg);
+}
+
+.ada-wb button.ada-wb-now {
+  color: var(--ada-text-primary);
+  font-size: 14px;
+}
+
+/* === captures ============================================================== */
+
+.ada-wb-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.ada-wb button.ada-wb-shot {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ada-line-10);
+  border-radius: var(--ada-radius-card);
+  overflow: hidden;
+  background: var(--ada-bg-term);
+}
+.ada-wb button.ada-wb-shot:hover {
+  border-color: var(--ada-line-16);
+}
+.ada-wb-shot img,
+.ada-wb-shot video {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  object-position: top;
+}
+.ada-wb-shot-missing {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  color: var(--ada-text-dim);
+  font-size: 11px;
+}
+.ada-wb-shot-caption {
+  padding: 7px 9px;
+  border-top: 1px solid var(--ada-line-08);
+  background: var(--ada-bg-pane-header);
+  color: var(--ada-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ada-wb-zoom {
+  position: relative;
+  margin: 0 0 10px;
+  border: 1px solid var(--ada-line-10);
+  border-radius: var(--ada-radius-card);
+  overflow: hidden;
+  background: var(--ada-bg-term);
+}
+.ada-wb-zoom img,
+.ada-wb-zoom video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+}
+.ada-wb button.ada-wb-zoom-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ada-line-12);
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-bg-popover);
+  color: var(--ada-text-tertiary);
+}
+
+/* === progress ============================================================== */
+
+.ada-wb-bar {
+  display: flex;
+  gap: 3px;
+  margin: 0 0 10px;
+}
+.ada-wb-bar span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ada-line-12);
+}
+.ada-wb-bar .is-done {
+  background: var(--ada-done);
+}
+.ada-wb-bar .is-working {
+  background: var(--ada-accent);
+}
+
+.ada-wb-steps,
+.ada-wb-artifacts,
+.ada-wb-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ada-wb-step svg:first-child {
+  flex: none;
+  margin-top: 3px;
+}
+.ada-wb-step.is-done svg:first-child {
+  color: var(--ada-done);
+}
+.ada-wb-step.is-working {
+  color: var(--ada-text-strong);
+  font-weight: 600;
+}
+.ada-wb-step.is-working svg:first-child {
+  color: var(--ada-accent);
+}
+.ada-wb-step.is-queued {
+  color: var(--ada-text-muted);
+}
+
+/* === artifacts and comments =============================================== */
+
+.ada-wb-artifacts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ada-radius-row);
+}
+.ada-wb button.ada-wb-link {
+  color: var(--ada-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--ada-line-16);
+  text-underline-offset: 3px;
+}
+.ada-wb button.ada-wb-link:hover:not(:disabled) {
+  text-decoration-color: var(--ada-accent);
+}
+.ada-wb button.ada-wb-link:disabled {
+  color: var(--ada-text-dim);
+  cursor: default;
+}
+.ada-wb button.ada-wb-comment {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ada-text-dim);
+  border-radius: var(--ada-radius-chip);
+}
+.ada-wb button.ada-wb-comment:hover {
+  color: var(--ada-text-primary);
+  background: var(--ada-line-08);
+}
+
+.ada-wb-notes li {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--ada-line-12);
+  color: var(--ada-text-secondary);
+}
+.ada-wb-note-about {
+  display: block;
+  color: var(--ada-text-dim);
+  font-size: 11px;
+}
+
+/* === composer ============================================================== */
+
+.ada-wb-composer {
+  flex: none;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--ada-line-08);
+  background: var(--ada-bg-pane-header);
+}
+.ada-wb-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--ada-accent-tab-border);
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-accent-tab-bg);
+  color: var(--ada-accent-text);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.ada-wb-target button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.ada-wb-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.ada-wb-composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  max-height: 140px;
+  padding: 7px 10px;
+  border: 1px solid var(--ada-line-12);
+  border-radius: var(--ada-radius-button);
+  background: var(--ada-bg-term);
+  color: var(--ada-text-primary);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+}
+.ada-wb-composer textarea::placeholder {
+  color: var(--ada-text-faint);
+}
+.ada-wb button.ada-wb-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ada-radius-button);
+  background: var(--ada-accent);
+  color: var(--ada-bg-app);
+}
+.ada-wb button.ada-wb-send:disabled {
+  background: var(--ada-line-10);
+  color: var(--ada-text-disabled);
+  cursor: default;
+}
+.ada-wb-problem {
+  margin: 6px 0 0;
+  color: var(--ada-warn);
+  font-size: 12px;
+}
+
+/* === a narrow pane ========================================================= */
+
+@container (max-width: 620px) {
+  .ada-wb-frame:not(.ada-wb-empty) {
+    flex-direction: column;
+  }
+  .ada-wb-rail {
+    width: auto;
+    max-height: 34%;
+    border-right: 0;
+    border-bottom: 1px solid var(--ada-line-08);
+  }
+  .ada-wb-main {
+    min-height: 0;
+  }
+  .ada-wb-detail {
+    padding: 16px 16px 12px;
+  }
+  .ada-wb-title {
+    font-size: 17px;
+  }
+}

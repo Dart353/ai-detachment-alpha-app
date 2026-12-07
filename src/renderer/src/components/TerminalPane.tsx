@@ -35,6 +35,7 @@ import {
 } from '../store/runtime'
 import { BLOCKING_PROMPT_MARKERS } from '../lib/status'
 import { bracketedPaste, draftDecision } from '../lib/draftGate'
+import { agentPagePathOf } from '../lib/workbench'
 import { buildLaunchCommand } from '../lib/launch'
 import { shellQuote } from '../../../shared/shellQuote'
 import { useTerminalPane } from '../hooks/useTerminalPane'
@@ -145,6 +146,9 @@ export function TerminalPane({
 }: TerminalPaneProps): JSX.Element | null {
   const workspace = useApp((state) => state.workspaces.find((candidate) => candidate.id === workspaceId))
   const pane = workspace?.panes.find((candidate) => candidate.id === paneId)
+  // Read at spawn time, long after this render.
+  const rootRef = useRef(workspace?.rootDir ?? '')
+  rootRef.current = workspace?.rootDir ?? ''
   const focused = workspace?.focusedPaneId === paneId
   const maximized = workspace?.maximizedPaneId === paneId
   const settings = useApp((state) => state.settings)
@@ -287,6 +291,8 @@ export function TerminalPane({
       if (current.kind !== 'ssh') opts.cwd = current.cwd
       if (command !== undefined) opts.command = command
       if (current.accountId !== undefined) opts.accountId = current.accountId
+      // Its own workbench page, so two agents in one folder never share one.
+      if (current.kind === 'claude' && rootRef.current) opts.workbenchFile = agentPagePathOf(rootRef.current, paneId)
 
       try {
         await window.api.spawnPty(opts)

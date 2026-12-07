@@ -35,7 +35,8 @@ import {
   type NotifyPaneState
 } from '../lib/notify'
 import { playChime } from '../lib/sound'
-import { isWorkbenchPane, pageStatus, workspaceOfBellTarget } from '../lib/workbench'
+import { pageStatus, tasksInScope, workbenchOfBellTarget, workbenchScopeOf } from '../lib/workbench'
+import type { WorkbenchTask } from '../../../shared/types'
 
 /** How often the pills and the notification machine are re-evaluated. */
 const TICK_MS = 1200
@@ -154,11 +155,14 @@ export function useStatusEngine(): void {
       const runtime = useRuntime.getState()
       const panes = app.workspaces.flatMap((workspace) => workspace.panes)
       if (panes.length === 0) return
-      // The workbench pane of each workspace, so its pill can follow the page.
-      const workbenchRoot = new Map<string, string>()
+      // Each workbench pane's tasks, so its pill can follow them.
+      const workbenchTasks = new Map<string, WorkbenchTask[]>()
       for (const workspace of app.workspaces) {
+        const paneIds = new Set(workspace.panes.map((pane) => pane.id))
         for (const pane of workspace.panes) {
-          if (isWorkbenchPane(pane, workspace.rootDir)) workbenchRoot.set(pane.id, workspace.rootDir)
+          const scope = workbenchScopeOf(pane, workspace.rootDir)
+          if (!scope) continue
+          workbenchTasks.set(pane.id, tasksInScope(runtime.workbench[workspace.rootDir], scope, paneIds))
         }
       }
 
@@ -182,9 +186,7 @@ export function useStatusEngine(): void {
           session,
           promptOnScreen,
           unseenDone: runtime.unseenDone[pane.id] ?? false,
-          page: workbenchRoot.has(pane.id)
-            ? pageStatus(runtime.workbench[workbenchRoot.get(pane.id) ?? ''])
-            : undefined
+          page: workbenchTasks.has(pane.id) ? pageStatus(workbenchTasks.get(pane.id) ?? []) : undefined
         })
         status[pane.id] = paneStatus
         if (pane.kind !== 'claude') continue
@@ -342,10 +344,12 @@ export function useStatusEngine(): void {
   useEffect(() => {
     return window.api?.onNotificationClick((paneId) => {
       if (!paneId) return
-      // A workbench bell names its workspace: open the page, even if it had no pane.
-      const workbenchOf = workspaceOfBellTarget(paneId)
-      if (workbenchOf) useApp.getState().openWorkbench(workbenchOf)
-      else useApp.getState().focusPane(paneId)
+      // A workbench bell names its workspace and agent: open that workbench,
+      // even if it had no pane.
+      const workbench = workbenchOfBellTarget(paneId)
+      if (!workbench) useApp.getState().focusPane(paneId)
+      else if (workbench.paneId) useApp.getState().openAgentWorkbench(workbench.paneId)
+      else useApp.getState().openWorkbench(workbench.workspaceId)
     })
   }, [])
 }

@@ -5,10 +5,10 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   WORKBENCH_CAPTURES_DIR,
+  WORKBENCH_EMPTY_PAGE,
   WORKBENCH_FILE,
   WORKBENCH_INSTRUCTIONS,
-  WORKBENCH_RULES_FILE,
-  WORKBENCH_SKELETON
+  WORKBENCH_RULES_FILE
 } from '../shared/workbench'
 import type { WorkbenchSnapshot } from '../shared/types'
 import {
@@ -75,7 +75,7 @@ describe('setupWorkbench', () => {
     const result = setupWorkbench(root)
     expect(result).toEqual({ ok: true, state: { rules: 'current', page: true, excluded: true } })
     expect(read(WORKBENCH_RULES_FILE)).toBe(rulesFileText())
-    expect(read(WORKBENCH_FILE)).toBe(WORKBENCH_SKELETON)
+    expect(read(WORKBENCH_FILE)).toBe(WORKBENCH_EMPTY_PAGE)
     expect(fs.statSync(at(WORKBENCH_CAPTURES_DIR)).isDirectory()).toBe(true)
     const exclude = read('.git', 'info', 'exclude')
     for (const pattern of excludePatterns('')) expect(exclude).toContain(`${pattern}\n`)
@@ -178,6 +178,27 @@ describe('readWorkbench', () => {
     expect(snapshot.sections.map((s) => [s.agent, s.status])).toEqual([['claude: a', 'needs-input']])
   })
 
+  it('reads each agent’s own page beside the shared one, and says whose it is', () => {
+    fs.writeFileSync(at(WORKBENCH_FILE), section('claude: shared', 'working'))
+    fs.mkdirSync(at(WORKBENCH_CAPTURES_DIR))
+    fs.writeFileSync(at(WORKBENCH_CAPTURES_DIR, 'p_b.html'), section('claude: b', 'blocked'))
+    fs.writeFileSync(at(WORKBENCH_CAPTURES_DIR, 'p_a.html'), section('claude: a', 'done'))
+    fs.writeFileSync(at(WORKBENCH_CAPTURES_DIR, 'after.png'), 'not a page')
+    const { sections } = readWorkbench(root)
+    expect(sections.map((s) => [s.page, s.paneId, s.agent])).toEqual([
+      ['workbench.html', null, 'claude: shared'],
+      ['.workbench/p_a.html', 'p_a', 'claude: a'],
+      ['.workbench/p_b.html', 'p_b', 'claude: b']
+    ])
+    expect(sections.every((s) => s.updatedAt > 0)).toBe(true)
+  })
+
+  it('counts an agent page alone as a workbench', () => {
+    fs.mkdirSync(at(WORKBENCH_CAPTURES_DIR))
+    fs.writeFileSync(at(WORKBENCH_CAPTURES_DIR, 'p_a.html'), section('claude: a', 'working'))
+    expect(readWorkbench(root)).toMatchObject({ exists: true, sections: [{ paneId: 'p_a' }] })
+  })
+
   it('reports a missing page as no sections', () => {
     expect(readWorkbench(root)).toMatchObject({ rootDir: root, exists: false, sections: [] })
   })
@@ -243,6 +264,20 @@ describe('WorkbenchWatcher', () => {
       fs.writeFileSync(at(WORKBENCH_FILE), section('claude: a', 'working'))
       await new Promise((resolve) => setTimeout(resolve, 200))
       expect(pushed).toHaveLength(1)
+    } finally {
+      watcher.dispose()
+    }
+  })
+
+  it('sees an agent page written into a folder that did not exist at subscribe', async () => {
+    const pushed: WorkbenchSnapshot[] = []
+    const watcher = new WorkbenchWatcher((snapshot) => pushed.push(snapshot), { debounceMs: 10, pollMs: 40 })
+    try {
+      watcher.watch('a', root)
+      fs.mkdirSync(at(WORKBENCH_CAPTURES_DIR))
+      fs.writeFileSync(at(WORKBENCH_CAPTURES_DIR, 'p_a.html'), section('claude: a', 'needs-input'))
+      const hit = await next(pushed, (snapshot) => snapshot.sections.some((s) => s.paneId === 'p_a'))
+      expect(hit.sections[0]).toMatchObject({ status: 'needs-input', page: '.workbench/p_a.html' })
     } finally {
       watcher.dispose()
     }

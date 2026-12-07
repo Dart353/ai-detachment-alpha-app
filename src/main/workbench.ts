@@ -7,30 +7,33 @@ import {
   WORKBENCH_INSTRUCTIONS,
   WORKBENCH_INSTRUCTIONS_VERSION,
   WORKBENCH_MAX_BYTES,
+  WORKBENCH_EMPTY_PAGE,
   WORKBENCH_RULES_FILE,
-  WORKBENCH_SKELETON,
+  paneOfPageFile,
   parseWorkbench
 } from '../shared/workbench'
 import type {
   WorkbenchRulesState,
   WorkbenchSetupResult,
   WorkbenchSetupState,
-  WorkbenchSnapshot
+  WorkbenchSnapshot,
+  WorkbenchTask
 } from '../shared/types'
 import { toHost } from './platform'
 
 /**
- * The workbench on disk: setting a workspace up for one, and watching the page
- * its agents keep.
+ * The workbench on disk: setting a workspace up for one, and watching the
+ * pages its agents keep — the shared one at the root, and one per Claude pane
+ * under `.workbench/`.
  *
  * Setup is the only time ADA writes into the user's project, and it writes
- * three things: the rule Claude reads (`.claude/rules/ada-workbench.md`), the
- * page's starting skeleton (only if there is no page yet), and the captures
- * folder. All three are listed in the repository's `.git/info/exclude` — never
+ * three things: the rule Claude reads (`.claude/rules/ada-workbench.md`), an
+ * empty root page (only if there is no page yet), and the folder the agents'
+ * own pages and captures go in. All three are listed in the repository's `.git/info/exclude` — never
  * `.gitignore`, which is the user's and is usually committed — so nothing ADA
  * adds shows up in `git status`.
  *
- * After setup the page belongs to the agents. The watcher only ever reads it.
+ * After setup the pages belong to the agents. The watcher only ever reads them.
  *
  * Paths arrive in stored form (Linux, in WSL mode) and are translated with
  * `toHost` at the disk touch, as everywhere else in main.
@@ -190,7 +193,7 @@ export function setupWorkbench(rootDir: string, options: SetupOptions = {}): Wor
     const page = path.join(hostRoot, WORKBENCH_FILE)
     // 'wx' fails when the file exists: an agent's page is never replaced.
     try {
-      fs.writeFileSync(page, WORKBENCH_SKELETON, { flag: 'wx' })
+      fs.writeFileSync(page, WORKBENCH_EMPTY_PAGE, { flag: 'wx' })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
     }
@@ -204,33 +207,70 @@ export function setupWorkbench(rootDir: string, options: SetupOptions = {}): Wor
 
 /* === reading and watching the page ======================================= */
 
-/** The page as it is on disk now. A missing or oversized page has no sections. */
-export function readWorkbench(rootDir: string): WorkbenchSnapshot {
-  const file = path.join(toHost(rootDir), WORKBENCH_FILE)
-  const snapshot = (exists: boolean, html = ''): WorkbenchSnapshot => ({
-    rootDir,
-    exists,
-    sections: html ? parseWorkbench(html) : [],
-    readAt: Date.now()
-  })
-  try {
-    const stat = fs.statSync(file)
-    if (!stat.isFile()) return snapshot(false)
-    if (stat.size > WORKBENCH_MAX_BYTES) return snapshot(true)
-    return snapshot(true, fs.readFileSync(file, 'utf8'))
-  } catch {
-    return snapshot(false)
+/** More agent pages than this in one folder is somebody's mistake; the first ones win. */
+const MAX_AGENT_PAGES = 64
+
+interface PageFile {
+  /** Relative to the workspace root, '/'-separated. */
+  page: string
+  paneId: string | null
+  file: string
+  size: number
+  mtimeMs: number
+}
+
+/** Every page a workspace has: the root one, then each agent's, by name. */
+function pageFiles(rootDir: string): PageFile[] {
+  const hostRoot = toHost(rootDir)
+  const found: PageFile[] = []
+  const add = (page: string, paneId: string | null, file: string): void => {
+    try {
+      const stat = fs.statSync(file)
+      if (stat.isFile()) found.push({ page, paneId, file, size: stat.size, mtimeMs: stat.mtimeMs })
+    } catch {
+      /* gone between the listing and the stat */
+    }
   }
+  add(WORKBENCH_FILE, null, path.join(hostRoot, WORKBENCH_FILE))
+  let names: string[] = []
+  try {
+    names = fs.readdirSync(path.join(hostRoot, WORKBENCH_CAPTURES_DIR)).sort()
+  } catch {
+    /* no pages folder yet */
+  }
+  let agents = 0
+  for (const name of names) {
+    const paneId = paneOfPageFile(name)
+    if (!paneId) continue
+    if (++agents > MAX_AGENT_PAGES) break
+    add(`${WORKBENCH_CAPTURES_DIR}/${name}`, paneId, path.join(hostRoot, WORKBENCH_CAPTURES_DIR, name))
+  }
+  return found
+}
+
+/** The pages as they are on disk now. A missing or oversized page has no tasks. */
+export function readWorkbench(rootDir: string): WorkbenchSnapshot {
+  const files = pageFiles(rootDir)
+  const sections: WorkbenchTask[] = []
+  for (const entry of files) {
+    if (entry.size > WORKBENCH_MAX_BYTES) continue
+    const html = readText(entry.file)
+    if (!html) continue
+    for (const section of parseWorkbench(html)) {
+      sections.push({ ...section, page: entry.page, paneId: entry.paneId, updatedAt: Math.round(entry.mtimeMs) })
+    }
+  }
+  return { rootDir, exists: files.length > 0, sections, readAt: Date.now() }
 }
 
 /** A burst of writes (an agent's write, then its edit) is one read. */
 const DEBOUNCE_MS = 150
 
 /**
- * How often the page's size and mtime are checked as well. `fs.watch` is the
+ * How often the pages' sizes and mtimes are checked as well. `fs.watch` is the
  * fast path, but it is not a promise: macOS can drop an event that lands just
- * as the watch starts, and WSL's network share delivers none at all. One stat
- * per open workspace every couple of seconds catches whatever it missed.
+ * as the watch starts, and WSL's network share delivers none at all. A few
+ * stats per open workspace every couple of seconds catch whatever it missed.
  */
 const POLL_MS = 2000
 
@@ -241,20 +281,19 @@ export interface WorkbenchWatcherOptions {
   useFsWatch?: boolean
 }
 
-/** The page's size and mtime, or '' when there is no page. */
+/** Every page's name, size and mtime, or '' when there is no page. */
 function fingerprint(rootDir: string): string {
-  try {
-    const stat = fs.statSync(path.join(toHost(rootDir), WORKBENCH_FILE))
-    return `${stat.size}:${stat.mtimeMs}`
-  } catch {
-    return ''
-  }
+  return pageFiles(rootDir)
+    .map((entry) => `${entry.page}:${entry.size}:${entry.mtimeMs}`)
+    .join('|')
 }
 
 interface RootWatch {
   watcher: fs.FSWatcher | null
+  /** The watch on the agents' pages folder, armed once that folder exists. */
+  pagesWatcher: fs.FSWatcher | null
   poll: ReturnType<typeof setInterval> | null
-  /** The page's size and mtime when last looked at, for the poll. */
+  /** The pages' sizes and mtimes when last looked at, for the poll. */
   seen: string
   subscribers: Set<string>
   timer: ReturnType<typeof setTimeout> | null
@@ -264,10 +303,11 @@ interface RootWatch {
 }
 
 /**
- * Watches each workspace root for its page, refcounted per root so any number
- * of subscribers cost one `fs.watch`. The watch is on the root folder, not the
- * file: agents write by replacing the file, and a watch on a replaced file goes
- * deaf. Only the root's own entries are seen — never the whole tree.
+ * Watches each workspace root for its pages, refcounted per root so any number
+ * of subscribers cost one pair of `fs.watch`es. The watches are on the two
+ * folders (the root and `.workbench/`), not the files: agents write by
+ * replacing a file, and a watch on a replaced file goes deaf. Only those
+ * folders' own entries are seen — never the whole tree.
  */
 export class WorkbenchWatcher {
   private roots = new Map<string, RootWatch>()
@@ -298,6 +338,7 @@ export class WorkbenchWatcher {
     }
     const entry: RootWatch = {
       watcher: null,
+      pagesWatcher: null,
       poll: null,
       seen: fingerprint(rootDir),
       subscribers: new Set([id]),
@@ -307,10 +348,16 @@ export class WorkbenchWatcher {
     }
     this.roots.set(rootDir, entry)
     entry.poll = setInterval(() => {
+      // The pages folder often appears after the watch started (the first agent
+      // to write creates it), so its watch is armed here once it exists.
+      if (this.useFsWatch && !entry.pagesWatcher) this.armPagesWatch(rootDir, entry)
       if (fingerprint(rootDir) !== entry.seen) this.schedule(rootDir)
     }, this.pollMs)
     entry.poll.unref?.()
-    if (this.useFsWatch) this.armFsWatch(rootDir, entry)
+    if (this.useFsWatch) {
+      this.armFsWatch(rootDir, entry)
+      this.armPagesWatch(rootDir, entry)
+    }
     this.push(rootDir)
   }
 
@@ -329,6 +376,21 @@ export class WorkbenchWatcher {
     }
   }
 
+  private armPagesWatch(rootDir: string, entry: RootWatch): void {
+    try {
+      entry.pagesWatcher = fs.watch(path.join(toHost(rootDir), WORKBENCH_CAPTURES_DIR), (_event, filename) => {
+        // Captures land here too; only a page changing is news.
+        if (!filename || paneOfPageFile(filename.toString())) this.schedule(rootDir)
+      })
+      entry.pagesWatcher.on('error', () => {
+        entry.pagesWatcher?.close()
+        entry.pagesWatcher = null
+      })
+    } catch {
+      /* no pages folder yet; the poll arms this once there is */
+    }
+  }
+
   unwatch(id: string, rootDir: string): void {
     const entry = this.roots.get(rootDir)
     if (!entry) return
@@ -342,6 +404,7 @@ export class WorkbenchWatcher {
     if (entry.timer) clearTimeout(entry.timer)
     if (entry.poll) clearInterval(entry.poll)
     entry.watcher?.close()
+    entry.pagesWatcher?.close()
   }
 
   /** Re-read a root now, e.g. right after setup wrote its page. */
@@ -374,7 +437,11 @@ export class WorkbenchWatcher {
     if (!entry) return
     entry.seen = fingerprint(rootDir)
     const snapshot = readWorkbench(rootDir)
-    const key = JSON.stringify([snapshot.exists, snapshot.sections])
+    // Not the mtimes: a touch that changes no task is not news.
+    const key = JSON.stringify([
+      snapshot.exists,
+      snapshot.sections.map((section) => ({ ...section, updatedAt: 0 }))
+    ])
     if (key === entry.last) return
     entry.last = key
     entry.lastSnapshot = snapshot

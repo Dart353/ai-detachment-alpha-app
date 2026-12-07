@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { isWsl, wslDistro } from './platform'
 import { applyAccountEnv, type AccountEnv } from './accounts'
 import type { SpawnOpts } from '../shared/types'
+import { WORKBENCH_ENV } from '../shared/workbench'
 
 type DataHandler = (id: string, data: string) => void
 type ExitHandler = (id: string, exitCode: number) => void
@@ -217,6 +218,18 @@ export class PtyManager {
       env.CLAUDE_CODE_NO_FLICKER = '1'
     } else {
       delete env.CLAUDE_CODE_NO_FLICKER
+    }
+
+    // A Claude pane is told where its own workbench page is. Never inherited:
+    // an app launched from inside another pane must not hand its panes that
+    // pane's page. WSL only carries variables named in WSLENV across.
+    delete env[WORKBENCH_ENV]
+    if (opts.kind === 'claude' && opts.workbenchFile && !/[\0\r\n]/.test(opts.workbenchFile)) {
+      env[WORKBENCH_ENV] = opts.workbenchFile
+      if (isWsl()) {
+        const shared = (env.WSLENV ?? '').split(':').filter((name) => name && !name.startsWith(WORKBENCH_ENV))
+        env.WSLENV = [...shared, `${WORKBENCH_ENV}/u`].join(':')
+      }
     }
 
     if (opts.mint) {

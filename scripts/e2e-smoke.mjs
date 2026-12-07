@@ -669,7 +669,7 @@ function buildSteps(cdp, dirs) {
           `const ws = ${store}.workspaces.find((w) => w.id === ${json(scratch.wsA)})
            const pane = ws.panes.find((p) => p.filePath === ${json(workbench)})
            const page = window.__ada.useRuntime.getState().workbench[${json(root)}]
-           return { ok: !!pane && !!page?.exists && page.sections.length === 1,
+           return { ok: !!pane && !!page?.exists && page.sections.length === 0,
                     paneId: pane?.id ?? null, page: page ?? null }`
         )
         scratch.workbenchPane = pane.paneId
@@ -708,6 +708,66 @@ function buildSteps(cdp, dirs) {
            return { ok: !badge && pill === 'idle', badge: !!badge, pill }`
         )
         await cdp.evaluate(`${store}.closePane(${json(scratch.workbenchPane)})
+                            return true`)
+      }
+    ],
+    [
+      'each agent has its own workbench: its page is drawn as the plan, the captures and a comment box',
+      async (scratch) => {
+        const root = dirs.projectA
+        // Any pane's id will do for whose page this is; a terminal stands in for the agent.
+        const owner = await cdp.evaluate(`return ${store}.addPane(${json(scratch.wsA)}, { kind: 'terminal', name: 'Agent A' })`)
+        await mkdir(path.join(root, '.workbench'), { recursive: true })
+        await writeFile(path.join(root, '.workbench', 'dot.png'), PNG_1X1)
+        await writeFile(
+          path.join(root, '.workbench', `${owner}.html`),
+          `<!doctype html><html><head></head><body>
+           <section data-agent="claude: settings" data-status="working"><h2>Build the settings page</h2>
+           <div class="now"><strong>Right now</strong><br>Writing tests.</div>
+           <ul class="progress"><li data-state="done">Layout</li><li data-state="working">Tests</li><li data-state="queued">Keyboard pass</li></ul>
+           <img src="dot.png" alt="Settings so far">
+           <p class="question">None.</p></section></body></html>`
+        )
+        const pane = await cdp.evaluate(`return ${store}.openAgentWorkbench(${json(owner)})`)
+        await waitFor(
+          cdp,
+          'the agent workbench to draw its task',
+          `const view = document.querySelector(${json(`[data-pane-id="${pane}"] .ada-wb`)})
+           const img = view?.querySelector('.ada-wb-shot img')
+           const steps = [...(view?.querySelectorAll('.ada-wb-step') ?? [])].map((el) => el.textContent)
+           return { ok: view?.querySelector('.ada-wb-title')?.textContent === 'Build the settings page'
+                        && steps.length === 3 && !!img && img.naturalWidth === 1,
+                    title: view?.querySelector('.ada-wb-title')?.textContent ?? null, steps,
+                    img: img ? img.naturalWidth : null }`
+        )
+        // Clicking a step aims the comment box at it.
+        await cdp.evaluate(`document.querySelector(${json(`[data-pane-id="${pane}"] .ada-wb-step.is-working`)}).click()
+                            return true`)
+        await waitFor(
+          cdp,
+          'the comment box to name the clicked step',
+          `const chip = document.querySelector(${json(`[data-pane-id="${pane}"] .ada-wb-target`)})?.textContent ?? null
+           return { ok: !!chip && chip.includes('step "Tests"'), chip }`
+        )
+        // The workspace's own workbench lists it too, under whose pane it is.
+        const all = await cdp.evaluate(`return ${store}.openWorkbench(${json(scratch.wsA)})`)
+        await waitFor(
+          cdp,
+          'the workspace workbench to list the agent task',
+          `const rows = [...document.querySelectorAll(${json(`[data-pane-id="${all}"] .ada-wb-row`)})].map((el) => el.textContent)
+           return { ok: rows.some((row) => row.includes('Build the settings page') && row.includes('Agent A')), rows }`
+        )
+        // Its pane closed, the task is nobody's: it leaves the list.
+        await cdp.evaluate(`${store}.closePane(${json(owner)})
+                            return true`)
+        await waitFor(
+          cdp,
+          'the closed agent task to leave the workspace workbench',
+          `const view = document.querySelector(${json(`[data-pane-id="${all}"] .ada-wb`)})
+           return { ok: !!view && !view.textContent.includes('Build the settings page'), text: view?.textContent.slice(0, 200) ?? null }`
+        )
+        await cdp.evaluate(`${store}.closePane(${json(pane)})
+                            ${store}.closePane(${json(all)})
                             return true`)
       }
     ],

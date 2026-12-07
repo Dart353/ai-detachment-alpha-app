@@ -11,7 +11,7 @@
  * `title` saying why, never dropped. A vanished row reads as a missing feature.
  */
 import type { JSX } from 'react'
-import { Bot, Copy, Plus, Server, SquareTerminal, Trash2, UserRound } from 'lucide-react'
+import { Bot, Copy, LayoutPanelLeft, Plus, Server, SquareTerminal, Trash2, UserRound } from 'lucide-react'
 import type { ClaudeAccount, CustomAgent, Pane } from '../../../shared/types'
 import { DEFAULT_ACCOUNT_ID } from '../../../shared/types'
 import type { PaneInit } from '../store/app'
@@ -207,6 +207,8 @@ export interface PaneMenuContext {
   onToggleMaximize: () => void
   onSetAccount: (accountId: string) => void
   onStartFresh: () => void
+  /** `claude` panes: open this agent's own workbench. */
+  onOpenWorkbench?: () => void
   onClose: () => void
 }
 
@@ -298,6 +300,15 @@ export function buildPaneMenu(ctx: PaneMenuContext): MenuItem[] {
     { label: 'Move', submenu: moveSubmenu(ctx) },
     { label: ctx.maximized ? 'Restore' : 'Maximize', onClick: ctx.onToggleMaximize }
   )
+
+  if (isClaude && ctx.onOpenWorkbench) {
+    items.push({
+      label: 'Open workbench',
+      icon: <LayoutPanelLeft size={ICON} />,
+      divider: true,
+      onClick: ctx.onOpenWorkbench
+    })
+  }
 
   if (isClaude && multiAccount) {
     items.push({
