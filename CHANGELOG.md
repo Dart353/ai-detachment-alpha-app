@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.0](https://github.com/Dart353/ai-detachment-alpha-app/compare/v2.7.0...v2.8.0) (2026-12-07)
+
+
+### Features
+
+* **workbench:** each Claude pane keeps its own workbench, and you can comment on any part of it ([d74e362](https://github.com/Dart353/ai-detachment-alpha-app/commit/d74e3621a04683670a473bd6e349c66b226bb881))
+* **workbench:** each Claude pane keeps its own workbench, and you can comment on any part of it ([e5f3a1a](https://github.com/Dart353/ai-detachment-alpha-app/commit/e5f3a1ad5a8cdf3600c69ffe8b163a4cae505b4d))
+
 ## [2.7.0](https://github.com/Dart353/ai-detachment-alpha-app/compare/v2.6.0...v2.7.0) (2026-11-18)
 
 
