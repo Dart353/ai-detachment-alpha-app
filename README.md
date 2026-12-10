@@ -181,6 +181,10 @@ Two environment variables move it:
 - `ADA_USER_DATA=<absolute path>` → exactly that folder (what the smoke test
   uses, and what also switches the renderer into its test mode).
 
+Account tokens are the exception: they are encrypted with the OS keychain
+through Electron's `safeStorage` and never leave the main process. The relay
+pairing key (`ada-relay.json`) is stored the same way.
+
 ### Test profiles
 
 A run from source, `ADA_PROFILE` or `ADA_USER_DATA` is a **test profile**. It
@@ -201,9 +205,10 @@ you work in:
   folder only so far; Stop and Notification are checked in roadmap step 1.
 - When an account's `settings.json` has diverged, it keeps it in the account
   folder instead of writing it back.
-- It creates a missing workbench rule but never updates one. For a workspace
-  inside a folder it may not write, it skips the workbench page, the
-  `.workbench/` folder and the git exclude lines.
+- It creates a missing workbench rule but never updates one, even with
+  **Use my real setup** on. For a workspace inside a folder it may not write,
+  it skips the workbench page, the `.workbench/` folder and the git exclude
+  lines.
 - It refuses the installed ADA's relay, so it never shows up on your phone
   beside the real desktop. On Linux inside WSL the check also reads the
   Windows install's settings under `/mnt/c/Users`.
@@ -218,10 +223,6 @@ real `~/.claude`.
 Profile names keep `[A-Za-z0-9._-]`; anything else becomes `-`. A name that
 had to change, or that already ends in `-` plus six hex characters, gets
 `-<6 hex>` added, so two different names never share one home.
-
-Account tokens are the exception: they are encrypted with the OS keychain
-through Electron's `safeStorage` and never leave the main process. The relay
-pairing key (`ada-relay.json`) is stored the same way.
 
 ## Remote: watching your panes from a phone
 

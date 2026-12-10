@@ -606,8 +606,9 @@ export function ensureSharedUserPieces(
       }
     } else if (!isDir && name === 'settings.json') {
       // A test profile keeps the diverged copy in the account folder exactly as
-      // it is; it heals on the first launch that may write the shared source
-      // (the default profile, or "Use my real setup").
+      // it is. Each profile has its own `claude-accounts`, so the default
+      // profile never sees this copy: it heals only when this same test
+      // profile runs with "Use my real setup" on.
       if (!mayWrite(source)) continue
       // Heal: propagate the diverged settings back into the shared source,
       // then relink. Invalid JSON is quarantined instead of propagated.

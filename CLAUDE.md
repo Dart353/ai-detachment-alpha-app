@@ -35,7 +35,7 @@ this app ports with their reasoning comments and neutral vocabulary.
 | Module | Owns |
 | --- | --- |
 | `index.ts` | app lifecycle, the userData profile switch (the profile itself is resolved by `profile.ts`), the window, navigation/popup guards |
-| `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every writer outside userData asks it |
+| `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every write ADA makes on its own outside userData asks it (the explorer's rename, create, move and trash are the user's, like a terminal command, and do not) |
 | `store.ts` | the JSON files under userData (state, settings, archive, recents, layouts) |
 | `ptyManager.ts` | node-pty processes, flow control, the prompt-ready gate, clean child env |
 | `sessionWatcher.ts` | claims a Claude transcript per pane and reports what it says |
@@ -130,8 +130,10 @@ vitest. When a step fails it prints the page state and writes
 
 If a smoke step exposes a bug, fix the app, not the assertion.
 
-Any new write outside userData goes through `mayWrite` from `profile.ts`, so a
-test profile can never write the user's real setup.
+Any new write ADA makes on its own outside userData goes through `mayWrite`
+from `profile.ts`, so a test profile can never write the user's real setup.
+What the user does by hand (the explorer's rename, create, move and trash, or a
+command in a pane) is theirs and does not ask it.
 
 ## Commits
 
