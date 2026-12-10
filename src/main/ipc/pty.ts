@@ -1,8 +1,9 @@
 import { app, ipcMain, type WebContents } from 'electron'
 import { CH } from '../../shared/ipc'
 import type { PtyDataEvent, PtyExitEvent, SpawnOpts } from '../../shared/types'
-import { mintCommandFor, resolveAccountEnv } from '../accounts'
-import { feedMintOutput } from '../accountMint'
+import { mintCommandFor, resolveAccountEnv, userFacingAccountMessage } from '../accounts'
+import { feedMintOutput, mintEnvDirFor } from '../accountMint'
+import { userFacingLaunchMessage } from '../paneEnv'
 import { log } from '../log'
 import { paneTap } from '../paneTap'
 import { isWsl, toStored } from '../platform'
@@ -20,6 +21,24 @@ const ptyOwners = new Map<string, WebContents>()
 
 /** Windows already wired to a teardown listener, so we add it only once. */
 const watchedOwners = new WeakSet<WebContents>()
+
+/** C0, DEL and C1: xterm reads U+0080-U+009F as controls too (U+009B opens a CSI). */
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS_RE = /[\x00-\x1f\x7f-\x9f]/g
+
+/**
+ * Tell the pane why its spawn was refused, as a dim line of its own output.
+ * Only an AccountError's or PaneLaunchError's message is ever sent: it is written
+ * for the user and carries no path or credential. Anything else stays in the log.
+ */
+function sendRefusalReason(sender: WebContents, id: string, error: unknown): void {
+  const message = userFacingAccountMessage(error) ?? userFacingLaunchMessage(error)
+  if (message === null || sender.isDestroyed()) return
+  // An account label is woven into some messages; it must not drive the terminal.
+  const printable = message.replace(CONTROL_CHARS_RE, ' ')
+  const reason: PtyDataEvent = { id, data: `\r\n\x1b[90m[${printable}]\x1b[0m` }
+  sender.send(CH.ptyData, reason)
+}
 
 function sendPtyEvent(id: string, channel: string, payload: PtyDataEvent | PtyExitEvent): void {
   const owner = ptyOwners.get(id)
@@ -54,14 +73,18 @@ export function registerPtyIpc(ctx: IpcCtx): void {
     let spawnOpts: SpawnOpts = { ...opts, cwd }
 
     // A mint spawn is only honoured when it matches a pending mint main itself
-    // created (id AND staging dir), and it runs MAIN's command: the renderer's
-    // command, pane kind and account are all discarded, so this path can never
-    // be turned into "run anything with a custom environment".
+    // created (id AND staging dir), and it runs MAIN's command (`claude
+    // setup-token`, or in WSL mode the Settings CLI path's binary): the spawn
+    // request's command, pane kind and account are all discarded, so this path
+    // can never be turned into "run anything with a custom environment".
     const isMint = Boolean(opts.mint)
     if (opts.mint) {
       const command = mintCommandFor(opts.id, opts.mint.configDir)
       if (!command) return false
       spawnOpts = { ...spawnOpts, command, kind: 'terminal', accountId: undefined }
+      // In WSL mode the sign-in runs in the distro, under the staging dir's Linux path.
+      const envDir = mintEnvDirFor(opts.id, opts.mint.configDir) ?? opts.mint.configDir
+      spawnOpts.mint = { configDir: envDir }
     }
 
     // The spawning WebContents owns this PTY: its output streams back to that
@@ -95,11 +118,14 @@ export function registerPtyIpc(ctx: IpcCtx): void {
         }
       )
     } catch (err) {
-      // A pane bound to an account whose credential can no longer be read fails
-      // here. Report it as a refused spawn rather than an opaque IPC rejection,
-      // and never echo the reason — it can name paths — back to the renderer.
+      // A pane bound to an account whose credential can no longer be read, or
+      // whose WSL folder cannot be had, fails here. Report it as a refused spawn
+      // rather than an opaque IPC rejection. Only an AccountError's or a
+      // PaneLaunchError's message reaches the pane; any other reason can name
+      // paths and stays in the log.
       ptyOwners.delete(opts.id)
       log.warn('pty spawn failed:', err instanceof Error ? err.message : String(err))
+      sendRefusalReason(event.sender, opts.id, err)
       return false
     }
     return true

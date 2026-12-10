@@ -7,6 +7,7 @@ import { isWsl, wslDistro } from './platform'
 import { applyAccountEnv, type AccountEnv } from './accounts'
 import type { SpawnOpts } from '../shared/types'
 import { WORKBENCH_ENV } from '../shared/workbench'
+import { buildPaneLaunch, paneVars, PANE_ID_ENV } from './paneEnv'
 
 type DataHandler = (id: string, data: string) => void
 type ExitHandler = (id: string, exitCode: number) => void
@@ -189,14 +190,7 @@ export class PtyManager {
     // transcript then lands under the wrong id, so the session watcher (titles,
     // model, awaiting detection) never finds it. Panes must be their own
     // sessions: strip session-identity vars before spawning.
-    const env = { ...process.env, TERM: 'xterm-256color' } as Record<string, string>
-    // oh-my-zsh's periodic update check does a blocking `read` from the tty
-    // before the first prompt: it stalls the prompt-ready gate below until the
-    // user answers, and past the fallback timeout it steals the first typed
-    // character (the `laude: command not found` bug). These are app-managed
-    // panes, so opt out of the interactive updater here; the user's own
-    // terminals still get the prompt. Harmless for shells without oh-my-zsh.
-    env.DISABLE_AUTO_UPDATE = 'true'
+    const env = { ...process.env } as Record<string, string>
     delete env.CLAUDECODE
     delete env.CLAUDE_CODE_SESSION_ID
     delete env.CLAUDE_CODE_CHILD_SESSION
@@ -204,49 +198,61 @@ export class PtyManager {
     // Electron sets this when it re-execs itself as Node; a `claude` inheriting
     // it would boot as plain Node rather than as itself.
     delete env.ELECTRON_RUN_AS_NODE
-
-    // Launch Claude Code in fullscreen (alternate-screen) rendering. In the classic
-    // renderer a paste too small to be collapsed into a chip renders inline and the
-    // input box grows upward without bound; in a short grid pane it outgrows the
-    // viewport and can't be scrolled. Fullscreen pins the input box to the bottom
-    // and gives Claude Code its own scroll handling, which fixes that. This env var
-    // is Claude Code's own (equivalent to `/tui fullscreen`), so it only applies to
-    // a Claude pane — plain shells never get it. The setting can turn it off, in
-    // which case we also strip any inherited value so classic rendering wins.
-    // Either way we strip any inherited value from non-Claude panes.
-    if (opts.kind === 'claude' && this.deps.fullscreenTui()) {
-      env.CLAUDE_CODE_NO_FLICKER = '1'
-    } else {
-      delete env.CLAUDE_CODE_NO_FLICKER
-    }
-
-    // A Claude pane is told where its own workbench page is. Never inherited:
-    // an app launched from inside another pane must not hand its panes that
-    // pane's page. WSL only carries variables named in WSLENV across.
+    // ADA decides these per pane below; an inherited value is never kept.
+    // Fullscreen: with the setting off, stripping an inherited value lets
+    // classic rendering win, and plain shells never get it. Workbench: an app
+    // launched from inside another pane must not hand its panes that pane's
+    // page. Pane id: the hooks would report under another pane's id.
+    delete env.CLAUDE_CODE_NO_FLICKER
     delete env[WORKBENCH_ENV]
-    if (opts.kind === 'claude' && opts.workbenchFile && !/[\0\r\n]/.test(opts.workbenchFile)) {
-      env[WORKBENCH_ENV] = opts.workbenchFile
-      if (isWsl()) {
-        const shared = (env.WSLENV ?? '').split(':').filter((name) => name && !name.startsWith(WORKBENCH_ENV))
-        env.WSLENV = [...shared, `${WORKBENCH_ENV}/u`].join(':')
-      }
-    }
+    delete env[PANE_ID_ENV]
 
-    if (opts.mint) {
-      // The setup-token session runs against its own staging config dir with
-      // every inherited Anthropic credential stripped, so the sign-in it walks
-      // the user through is the ONLY identity in play.
-      applyAccountEnv(env, { configDir: opts.mint.configDir })
-    } else {
-      applyAccountEnv(env, this.deps.accountEnv(opts.accountId))
-    }
+    // The setup-token session runs against its own staging config dir with
+    // every inherited Anthropic credential stripped, so the sign-in it walks
+    // the user through is the ONLY identity in play.
+    const account = opts.mint ? { configDir: opts.mint.configDir } : this.deps.accountEnv(opts.accountId)
+    applyAccountEnv(env, account)
+
+    // Every variable ADA sets for the pane comes from paneVars:
+    // - TERM and DISABLE_AUTO_UPDATE for every pane. oh-my-zsh's periodic
+    //   update check does a blocking `read` from the tty before the first
+    //   prompt: it stalls the prompt-ready gate below until the user answers,
+    //   and past the fallback timeout it steals the first typed character (the
+    //   `laude: command not found` bug). These are app-managed panes, so opt
+    //   out of the interactive updater; the user's own terminals still get the
+    //   prompt. Harmless for shells without oh-my-zsh.
+    // - CLAUDE_CODE_NO_FLICKER=1 for a Claude pane with the setting on. In the
+    //   classic renderer a paste too small to be collapsed into a chip renders
+    //   inline and the input box grows upward without bound; in a short grid
+    //   pane it outgrows the viewport and can't be scrolled. Fullscreen pins
+    //   the input box to the bottom and gives Claude Code its own scroll
+    //   handling. The variable is Claude Code's own (equivalent to
+    //   `/tui fullscreen`), so only a Claude pane gets it.
+    // - ADA_WORKBENCH: a Claude pane is told where its own workbench page is.
+    // - ADA_PANE_ID for a Claude pane, and the account's variables.
+    const { vars, clear } = paneVars({
+      wsl: isWsl(),
+      kind: opts.kind,
+      paneId: opts.id,
+      fullscreen: this.deps.fullscreenTui(),
+      workbenchFile: opts.workbenchFile,
+      account
+    })
+    for (const entry of vars) env[entry.name] = entry.value
+
+    // Natively this is the env and command unchanged. In WSL mode only
+    // variables named in WSLENV cross into the distro, so every one is listed
+    // there, and the plain ones safe to type are also typed in front of the
+    // command (secrets never are).
+    // An empty command means none, as it always has: nothing is typed.
+    const launch = buildPaneLaunch({ wsl: isWsl(), env, vars, clear, command: opts.command || undefined })
 
     const proc = this.spawnPty(shell, args, {
       name: 'xterm-256color',
       cols: opts.cols ?? 80,
       rows: opts.rows ?? 24,
       cwd: spawnCwd,
-      env
+      env: launch.env
     })
 
     this.procs.set(opts.id, proc)
@@ -286,8 +292,8 @@ export class PtyManager {
       onExit(opts.id, exitCode)
     })
 
-    if (opts.command) {
-      this.writeCommandWhenReady(opts.id, proc, opts.command)
+    if (launch.command) {
+      this.writeCommandWhenReady(opts.id, proc, launch.command)
     }
   }
 

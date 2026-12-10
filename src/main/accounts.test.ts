@@ -1,26 +1,44 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ACCOUNT_ID } from '../shared/types'
 import {
+  AccountError,
   accountProjectsRoot,
   accountsRoot,
   addAccount,
   addAccountFromMint,
   applyAccountEnv,
+  ensureAccountFolder,
   ensureSharedUserPieces,
   findAccount,
   hasExtraAccounts,
   listAccounts,
+  reconcileAccountShares,
   removeAccount,
   resolveAccountEnv,
   setAccountsDir,
   setSecretCodec,
+  userFacingAccountMessage,
   validateAddAccountInput,
   type AccountEnv
 } from './accounts'
+import { createWslStagingDir, setWslBridgeForTests, type WslBridge } from './accountsWsl'
 import { setProfileForTests } from './profile'
+
+/** WSL mode as Settings has it; off unless a test turns it on. */
+const wslSetting = vi.hoisted(() => ({ enabled: false, distro: undefined as string | undefined }))
+
+vi.mock('./platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./platform')>()
+  return {
+    ...actual,
+    isWsl: () => wslSetting.enabled || actual.isWsl(),
+    wslDistro: () => (wslSetting.enabled ? wslSetting.distro : actual.wslDistro())
+  }
+})
 
 /**
  * A stand-in for the OS keychain: reversible, and — the point of reversing the
@@ -47,6 +65,8 @@ beforeEach(() => {
 
 afterEach(() => {
   setSecretCodec(null)
+  wslSetting.enabled = false
+  wslSetting.distro = undefined
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -401,5 +421,587 @@ describe('ensureSharedUserPieces under a test profile', () => {
     const accountSettings = path.join(accountDir, 'settings.json')
     expect(fs.lstatSync(accountSettings).isSymbolicLink()).toBe(true)
     expect(path.resolve(accountDir, fs.readlinkSync(accountSettings))).toBe(realSettings)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('accounts in WSL mode', () => {
+  let home = ''
+  let scripts: string[] = []
+
+  /** A bridge over the temp dir: identity paths, and the scripts run by the local `sh`. */
+  function fakeBridge(): WslBridge {
+    return {
+      distro: 'Test',
+      home,
+      toHost: (linuxPath) => linuxPath,
+      toLinux: (hostPath) => hostPath,
+      run: (script) => {
+        scripts.push(script)
+        return execFileSync('sh', ['-s'], { input: script, encoding: 'utf8' })
+      }
+    }
+  }
+
+  function wslRoot(adaDir = '.ada'): string {
+    return path.join(home, adaDir, 'accounts', 'claude')
+  }
+
+  interface StoredRecord {
+    id: string
+    configDir: string
+    wsl?: { distro: string; configDir: string }
+  }
+
+  function storedRecord(id: string): StoredRecord | undefined {
+    const stored = JSON.parse(storeFile()) as { accounts: StoredRecord[] }
+    return stored.accounts.find((entry) => entry.id === id)
+  }
+
+  function expectNoSecretAnywhere(): void {
+    expect(storeFile()).not.toContain(API_KEY)
+    expect(storeFile()).not.toContain(TOKEN)
+    for (const script of scripts) {
+      expect(script).not.toContain(API_KEY)
+      expect(script).not.toContain(TOKEN)
+    }
+  }
+
+  beforeEach(() => {
+    home = path.join(dir, 'home', 'tester')
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true })
+    fs.mkdirSync(path.join(home, '.claude', 'plugins'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '{"theme":"dark"}')
+    fs.writeFileSync(path.join(home, '.claude.json'), '{"theme":"dark"}')
+    scripts = []
+    setProfileForTests(null)
+  })
+
+  afterEach(() => {
+    setProfileForTests(null)
+    setWslBridgeForTests(undefined)
+  })
+
+  describe('migration', () => {
+    it('prepares an existing account in the distro once and keeps its userData folder', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const marker = path.join(account.configDir, 'marker.txt')
+      fs.writeFileSync(marker, 'kept')
+
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+
+      const distroDir = path.join(wslRoot(), account.id)
+      expect(fs.statSync(distroDir).isDirectory()).toBe(true)
+      for (const piece of ['skills', 'plugins', 'settings.json']) {
+        expect(fs.lstatSync(path.join(distroDir, piece)).isSymbolicLink()).toBe(true)
+        expect(fs.readlinkSync(path.join(distroDir, piece))).toBe(path.join(home, '.claude', piece))
+      }
+      expect(scripts.some((script) => script.includes('ln -s'))).toBe(true)
+      const seeded = JSON.parse(fs.readFileSync(path.join(distroDir, '.claude.json'), 'utf8')) as {
+        hasCompletedOnboarding?: boolean
+      }
+      expect(seeded.hasCompletedOnboarding).toBe(true)
+      expect(storedRecord(account.id)).toMatchObject({
+        configDir: account.configDir,
+        wsl: { distro: 'Test', configDir: distroDir }
+      })
+      expect(fs.readFileSync(marker, 'utf8')).toBe('kept')
+      expectNoSecretAnywhere()
+    })
+
+    it('changes nothing on a second run and only heals', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      const storeBefore = storeFile()
+      scripts = []
+
+      reconcileAccountShares()
+
+      expect(storeFile()).toBe(storeBefore)
+      expect(scripts).toHaveLength(1)
+      expect(scripts[0]).toContain('mode=heal')
+      expect(scripts[0]).not.toContain('mode=adopt')
+      const distroDir = path.join(wslRoot(), account.id)
+      expect(fs.readdirSync(distroDir).some((name) => name.endsWith('.pre-share'))).toBe(false)
+    })
+
+    it('does nothing at startup when the distro cannot be reached', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(null)
+      reconcileAccountShares()
+      expect(storedRecord(account.id)?.wsl).toBeUndefined()
+    })
+  })
+
+  describe('the folder in use', () => {
+    it('is the distro folder with WSL on and the userData folder with WSL off', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const distroDir = path.join(wslRoot(), account.id)
+
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      expect(listAccounts()[1]?.configDir).toBe(distroDir)
+      expect(accountProjectsRoot(account.id)).toBe(path.join(distroDir, 'projects'))
+      expect(resolveAccountEnv(account.id)).toEqual({ configDir: distroDir, apiKey: API_KEY })
+
+      setWslBridgeForTests(undefined)
+      expect(listAccounts()[1]?.configDir).toBe(account.configDir)
+      expect(accountProjectsRoot(account.id)).toBe(path.join(account.configDir, 'projects'))
+      expect(resolveAccountEnv(account.id)).toEqual({
+        configDir: account.configDir,
+        apiKey: API_KEY
+      })
+      expectNoSecretAnywhere()
+    })
+
+    it('prepares an unmigrated account on its first spawn', () => {
+      const account = addAccount({ label: 'Personal', backend: 'subscription', oauthToken: TOKEN })
+      setWslBridgeForTests(fakeBridge())
+
+      const distroDir = path.join(wslRoot(), account.id)
+      expect(resolveAccountEnv(account.id)).toEqual({ configDir: distroDir, oauthToken: TOKEN })
+      expect(storedRecord(account.id)?.wsl).toEqual({ distro: 'Test', configDir: distroDir })
+      expectNoSecretAnywhere()
+    })
+
+    it('migrates again for a different distro, into a folder of its own', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      setWslBridgeForTests({ ...fakeBridge(), distro: 'Other' })
+      reconcileAccountShares()
+      // Both fake distros share one home, so the first folder is already there.
+      expect(storedRecord(account.id)?.wsl).toEqual({
+        distro: 'Other',
+        configDir: path.join(wslRoot(), 'work-2')
+      })
+    })
+
+    it('prepares again under an isolated profile instead of using the real setup tree', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      expect(storedRecord(account.id)?.wsl?.configDir).toBe(path.join(wslRoot(), 'work'))
+
+      setProfileForTests({
+        spec: { kind: 'named', name: 'qa', rawName: 'qa' },
+        realSetup: false,
+        userDataDir: dir,
+        appData: dir,
+        home
+      })
+      const isolatedDir = path.join(wslRoot('.ada-qa'), 'work')
+      expect(resolveAccountEnv(account.id)).toEqual({ configDir: isolatedDir, apiKey: API_KEY })
+      expect(listAccounts()[1]?.configDir).toBe(isolatedDir)
+      expect(accountProjectsRoot(account.id)).toBe(path.join(isolatedDir, 'projects'))
+      expect(fs.statSync(isolatedDir).isDirectory()).toBe(true)
+    })
+
+    it('ignores a recorded distro folder with a line break in it', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const file = path.join(dir, 'ada-accounts.json')
+      const stored = JSON.parse(storeFile()) as { accounts: StoredRecord[] }
+      const tampered = path.join(wslRoot(), 'work\nevil')
+      stored.accounts[0] = { ...stored.accounts[0]!, wsl: { distro: 'Test', configDir: tampered } }
+      fs.writeFileSync(file, JSON.stringify(stored))
+      setWslBridgeForTests(fakeBridge())
+      expect(listAccounts()[1]?.configDir).toBe(account.configDir)
+    })
+  })
+
+  describe('folders already in the distro', () => {
+    it('never takes over a leftover folder for a new account', () => {
+      const leftover = path.join(wslRoot(), 'work')
+      fs.mkdirSync(leftover, { recursive: true })
+      fs.writeFileSync(path.join(leftover, 'marker.txt'), 'leftover')
+      setWslBridgeForTests(fakeBridge())
+
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+
+      expect(account.id).toBe('work-2')
+      expect(account.configDir).toBe(path.join(wslRoot(), 'work-2'))
+      expect(fs.readdirSync(leftover)).toEqual(['marker.txt'])
+      expect(fs.readFileSync(path.join(leftover, 'marker.txt'), 'utf8')).toBe('leftover')
+    })
+
+    it('migrates beside a folder already holding the account name, and stays there', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const leftover = path.join(wslRoot(), 'work')
+      fs.mkdirSync(leftover, { recursive: true })
+      fs.writeFileSync(path.join(leftover, 'marker.txt'), 'leftover')
+      setWslBridgeForTests(fakeBridge())
+
+      reconcileAccountShares()
+      const migrated = path.join(wslRoot(), 'work-2')
+      expect(storedRecord(account.id)?.wsl).toEqual({ distro: 'Test', configDir: migrated })
+      expect(fs.readdirSync(leftover)).toEqual(['marker.txt'])
+
+      reconcileAccountShares()
+      expect(storedRecord(account.id)?.wsl?.configDir).toBe(migrated)
+      expect(fs.existsSync(path.join(wslRoot(), 'work-3'))).toBe(false)
+      expect(resolveAccountEnv(account.id)?.configDir).toBe(migrated)
+    })
+  })
+
+  describe('creating an account', () => {
+    it('makes its folder in the distro and records both folders', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+
+      const distroDir = path.join(wslRoot(), 'work')
+      expect(account.configDir).toBe(distroDir)
+      expect(fs.statSync(distroDir).isDirectory()).toBe(true)
+      expect(fs.lstatSync(path.join(distroDir, 'skills')).isSymbolicLink()).toBe(true)
+      const userDataDir = path.join(dir, 'claude-accounts', 'work')
+      expect(storedRecord('work')).toMatchObject({
+        configDir: userDataDir,
+        wsl: { distro: 'Test', configDir: distroDir }
+      })
+      expect(fs.existsSync(userDataDir)).toBe(false)
+      expectNoSecretAnywhere()
+
+      setWslBridgeForTests(undefined)
+      expect(findAccount('work')?.configDir).toBe(userDataDir)
+      expect(resolveAccountEnv('work')).toEqual({ configDir: userDataDir, apiKey: API_KEY })
+      expect(fs.statSync(userDataDir).isDirectory()).toBe(true)
+    })
+
+    it('is seeded when it is later used natively', () => {
+      setWslBridgeForTests(fakeBridge())
+      addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(undefined)
+
+      const userDataDir = path.join(dir, 'claude-accounts', 'work')
+      expect(resolveAccountEnv('work')?.configDir).toBe(userDataDir)
+      const seeded = JSON.parse(
+        fs.readFileSync(path.join(userDataDir, '.claude.json'), 'utf8')
+      ) as { hasCompletedOnboarding?: boolean }
+      expect(seeded.hasCompletedOnboarding).toBe(true)
+    })
+
+    it('treats names in the distro root as taken', () => {
+      setWslBridgeForTests(fakeBridge())
+      fs.mkdirSync(path.join(wslRoot(), 'work'), { recursive: true })
+      expect(addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY }).id).toBe('work-2')
+    })
+
+    it('adopts only a staging folder inside the distro root', () => {
+      setWslBridgeForTests(fakeBridge())
+      const input = { label: 'Personal', backend: 'subscription' as const, oauthToken: TOKEN }
+      const outsider = path.join(dir, 'claude-accounts', '.mint-abcdef')
+      fs.mkdirSync(outsider, { recursive: true })
+      expect(() => addAccountFromMint(input, outsider)).toThrow(/staging area/)
+      expect(listAccounts()).toHaveLength(1)
+    })
+
+    it('lands under the profile ADA home and never under ~/.ada', () => {
+      setProfileForTests({
+        spec: { kind: 'named', name: 'qa', rawName: 'qa' },
+        realSetup: false,
+        userDataDir: dir,
+        appData: dir,
+        home
+      })
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      expect(account.configDir).toBe(path.join(wslRoot('.ada-qa'), 'work'))
+      expect(fs.statSync(account.configDir).isDirectory()).toBe(true)
+      expect(fs.existsSync(path.join(home, '.ada'))).toBe(false)
+    })
+  })
+
+  describe('a sign-in whose links fail after the move', () => {
+    it('still becomes an account, and the next spawn finishes the links', () => {
+      const base = fakeBridge()
+      let moved = false
+      let failed = false
+      const flaky: WslBridge = {
+        ...base,
+        run: (script) => {
+          if (moved && !failed && script.includes('share_piece')) {
+            failed = true
+            throw new Error('wsl.exe failed')
+          }
+          const output = base.run(script)
+          if (script.includes('mv -T')) moved = true
+          return output
+        }
+      }
+      setWslBridgeForTests(flaky)
+      const staging = createWslStagingDir(flaky, 'abcdef012345')
+
+      const account = addAccountFromMint(
+        { label: 'Personal', backend: 'subscription', oauthToken: TOKEN },
+        staging
+      )
+
+      const accountDir = path.join(wslRoot(), account.id)
+      expect(failed).toBe(true)
+      expect(listAccounts().map((entry) => entry.id)).toEqual([DEFAULT_ACCOUNT_ID, account.id])
+      expect(fs.statSync(accountDir).isDirectory()).toBe(true)
+      expect(fs.existsSync(staging)).toBe(false)
+      expect(fs.existsSync(path.join(accountDir, 'skills'))).toBe(false)
+
+      expect(resolveAccountEnv(account.id)).toEqual({ configDir: accountDir, oauthToken: TOKEN })
+      expect(fs.lstatSync(path.join(accountDir, 'skills')).isSymbolicLink()).toBe(true)
+      expectNoSecretAnywhere()
+    })
+
+    it('leaves no record when the move itself fails', () => {
+      setWslBridgeForTests(fakeBridge())
+      const missing = path.join(wslRoot(), '.mint-abcdef012345')
+      expect(() =>
+        addAccountFromMint(
+          { label: 'Personal', backend: 'subscription', oauthToken: TOKEN },
+          missing
+        )
+      ).toThrow(AccountError)
+      expect(listAccounts()).toHaveLength(1)
+    })
+  })
+
+  describe('an unreachable distro', () => {
+    it('refuses the spawn rather than running under the default sign-in', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(null)
+      expect(() => resolveAccountEnv(account.id)).toThrow(AccountError)
+      expect(() => resolveAccountEnv(account.id)).toThrow(/WSL home could not be found/)
+    })
+
+    it('refuses to add an account and leaves no record', () => {
+      setWslBridgeForTests(null)
+      expect(() => addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })).toThrow(
+        AccountError
+      )
+      expect(listAccounts()).toHaveLength(1)
+      expect(fs.existsSync(path.join(dir, 'ada-accounts.json'))).toBe(false)
+    })
+
+    it('asks for a distro when WSL mode is on with none chosen', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      wslSetting.enabled = true
+      setWslBridgeForTests(null)
+      const distroMessage = 'Choose a WSL distro in Settings > Terminal to use extra Claude accounts.'
+      expect(() => resolveAccountEnv(account.id)).toThrow(AccountError)
+      expect(() => resolveAccountEnv(account.id)).toThrow(distroMessage)
+      expect(() => addAccount({ label: 'Tester', backend: 'api-key', apiKey: API_KEY })).toThrow(
+        distroMessage
+      )
+      expect(listAccounts()).toHaveLength(2)
+    })
+
+    it('keeps the missing-home message for a chosen distro', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      wslSetting.enabled = true
+      wslSetting.distro = 'Ubuntu'
+      setWslBridgeForTests(null)
+      expect(() => resolveAccountEnv(account.id)).toThrow(
+        'The WSL home could not be found, so this Claude account cannot start.'
+      )
+      expect(() => addAccount({ label: 'Tester', backend: 'api-key', apiKey: API_KEY })).toThrow(
+        'The WSL home could not be found, so the account cannot be created.'
+      )
+    })
+
+    it('reports an account that cannot be prepared as an AccountError', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests({
+        ...fakeBridge(),
+        run: () => {
+          throw new Error('wsl.exe failed')
+        }
+      })
+      expect(() => resolveAccountEnv(account.id)).toThrow(/could not be prepared inside WSL/)
+    })
+  })
+
+  describe('healing on spawn', () => {
+    it('runs no script on spawn after the startup reconcile healed the folder', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      setAccountsDir(dir)
+      reconcileAccountShares()
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+
+      expect(scripts).toHaveLength(0)
+      expectNoSecretAnywhere()
+    })
+
+    it('heals once on the first spawn of a launch and not on the second', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      // A new launch: nothing healed in this process yet.
+      setAccountsDir(dir)
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      expect(scripts).toHaveLength(1)
+      expect(scripts[0]).toContain('mode=heal')
+
+      resolveAccountEnv(account.id)
+      expect(scripts).toHaveLength(1)
+      expectNoSecretAnywhere()
+    })
+
+    it('retries a failed heal on the next spawn', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setAccountsDir(dir)
+      const base = fakeBridge()
+      let failNext = true
+      setWslBridgeForTests({
+        ...base,
+        run: (script) => {
+          if (failNext) {
+            failNext = false
+            scripts.push(script)
+            throw new Error('wsl.exe failed')
+          }
+          return base.run(script)
+        }
+      })
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+
+      expect(scripts).toHaveLength(2)
+      expect(scripts.every((script) => script.includes('mode=heal'))).toBe(true)
+    })
+
+    it('seeds a missing .claude.json again, even when the heal is skipped', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const seedFile = path.join(wslRoot(), account.id, '.claude.json')
+      expect(fs.existsSync(seedFile)).toBe(true)
+      fs.rmSync(seedFile)
+      scripts = []
+
+      expect(resolveAccountEnv(account.id)).toEqual({
+        configDir: path.join(wslRoot(), account.id),
+        apiKey: API_KEY
+      })
+
+      expect(scripts).toHaveLength(0)
+      const seeded = JSON.parse(fs.readFileSync(seedFile, 'utf8')) as {
+        hasCompletedOnboarding?: boolean
+        theme?: string
+      }
+      expect(seeded).toMatchObject({ hasCompletedOnboarding: true, theme: 'dark' })
+      expect(fs.readFileSync(seedFile, 'utf8')).not.toContain(API_KEY)
+      expectNoSecretAnywhere()
+    })
+  })
+
+  describe('ensureAccountFolder', () => {
+    it('is true for the default account and for unknown ids', () => {
+      setWslBridgeForTests(null)
+      expect(ensureAccountFolder()).toBe(true)
+      expect(ensureAccountFolder(DEFAULT_ACCOUNT_ID)).toBe(true)
+      expect(ensureAccountFolder('gone')).toBe(true)
+    })
+
+    it('is true off WSL and runs nothing', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const storeBefore = storeFile()
+      expect(ensureAccountFolder(account.id)).toBe(true)
+      expect(storeFile()).toBe(storeBefore)
+      expect(scripts).toHaveLength(0)
+    })
+
+    it('prepares an unmigrated account once, without its credential', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setSecretCodec({
+        encrypt: () => {
+          throw new Error('not used')
+        },
+        decrypt: () => {
+          throw new Error('the credential must not be read')
+        }
+      })
+      setWslBridgeForTests(fakeBridge())
+
+      expect(ensureAccountFolder(account.id)).toBe(true)
+      const distroDir = path.join(wslRoot(), account.id)
+      expect(fs.statSync(distroDir).isDirectory()).toBe(true)
+      expect(storedRecord(account.id)?.wsl).toEqual({ distro: 'Test', configDir: distroDir })
+
+      scripts = []
+      expect(ensureAccountFolder(account.id)).toBe(true)
+      expect(scripts).toHaveLength(0)
+      expectNoSecretAnywhere()
+    })
+
+    it('is false when the distro cannot be reached or the folder cannot be made', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(null)
+      expect(ensureAccountFolder(account.id)).toBe(false)
+      setWslBridgeForTests({
+        ...fakeBridge(),
+        run: () => {
+          throw new Error('wsl.exe failed')
+        }
+      })
+      expect(ensureAccountFolder(account.id)).toBe(false)
+      expect(storedRecord(account.id)?.wsl).toBeUndefined()
+    })
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('accounts in WSL mode with host paths', () => {
+  let hostPrefix = ''
+  let home = ''
+
+  /** Host paths differ from Linux ones: `<tmp>/host` links to `/`, so both open the same folder. */
+  function hostBridge(): WslBridge {
+    return {
+      distro: 'Test',
+      home,
+      toHost: (linuxPath) => `${hostPrefix}${linuxPath}`,
+      toLinux: (hostPath) =>
+        hostPath.startsWith(hostPrefix) ? hostPath.slice(hostPrefix.length) : null,
+      run: (script) => execFileSync('sh', ['-s'], { input: script, encoding: 'utf8' })
+    }
+  }
+
+  beforeEach(() => {
+    hostPrefix = path.join(dir, 'host')
+    fs.symlinkSync('/', hostPrefix)
+    home = path.join(dir, 'home', 'tester')
+    fs.mkdirSync(path.join(home, '.claude', 'skills'), { recursive: true })
+    setProfileForTests(null)
+    setWslBridgeForTests(hostBridge())
+  })
+
+  afterEach(() => {
+    setWslBridgeForTests(undefined)
+  })
+
+  it('reports host paths to readers and the Linux path to the pane', () => {
+    const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+    const linuxDir = path.join(home, '.ada', 'accounts', 'claude', 'work')
+    const hostDir = `${hostPrefix}${linuxDir}`
+
+    expect(account.configDir).toBe(hostDir)
+    expect(listAccounts()[1]?.configDir).toBe(hostDir)
+    expect(accountProjectsRoot(account.id)).toBe(path.join(hostDir, 'projects'))
+    expect(resolveAccountEnv(account.id)).toEqual({ configDir: linuxDir, apiKey: API_KEY })
+    expect(fs.lstatSync(path.join(linuxDir, 'skills')).isSymbolicLink()).toBe(true)
+    const sharedSkills = path.join(home, '.claude', 'skills')
+    expect(fs.readlinkSync(path.join(linuxDir, 'skills'))).toBe(sharedSkills)
+  })
+})
+
+describe('userFacingAccountMessage', () => {
+  it('passes an AccountError message and nothing else', () => {
+    expect(userFacingAccountMessage(new AccountError('Choose a distro.'))).toBe('Choose a distro.')
+    expect(userFacingAccountMessage(new Error('EACCES: /home/tester/.ada'))).toBeNull()
+    expect(userFacingAccountMessage('sk-ant-api03-fake')).toBeNull()
   })
 })

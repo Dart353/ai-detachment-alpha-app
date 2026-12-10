@@ -315,11 +315,19 @@ export function TerminalPane({
       // Its own workbench page, so two agents in one folder never share one.
       if (current.kind === 'claude' && rootRef.current) opts.workbenchFile = agentPagePathOf(rootRef.current, paneId)
 
+      // A refused spawn (main returns false) is a failed start too: main has
+      // already written the user-facing reason into the pane when it has one.
+      let started: boolean
       try {
-        await window.api.spawnPty(opts)
+        started = await window.api.spawnPty(opts)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         term.write(`\r\n\x1b[90m[${current.name} could not start: ${message}]\x1b[0m\r\n`)
+        setExited(paneId, true)
+        return false
+      }
+      if (!started) {
+        term.write(`\r\n\x1b[90m[${current.name} could not start.]\x1b[0m\r\n`)
         setExited(paneId, true)
         return false
       }

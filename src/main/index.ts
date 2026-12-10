@@ -6,6 +6,7 @@ import { registerAllIpc, type IpcCtx } from './ipc'
 import { closeTodoWindow, restoreTodoWindow } from './ipc/todos'
 import { attachWindowEvents } from './ipc/window'
 import { log, writeCrashReport } from './log'
+import { configureWsl } from './platform'
 import {
   initProfile,
   profile,
@@ -15,6 +16,7 @@ import {
   userDataRefused
 } from './profile'
 import { installProtocolHandlers, registerSchemes } from './protocol'
+import { loadSettings } from './store'
 import { guardWebContents, loadRenderer } from './windows'
 
 let win: BrowserWindow | null = null
@@ -162,6 +164,14 @@ void app.whenReady().then(() => {
     log.info(`profile: ${launchProfile.name} (${mode})`)
   }
   installProtocolHandlers()
+  // WSL mode must be known before the account housekeeping below: it decides
+  // whether accounts and sign-in staging folders live in the distro. The IPC
+  // registration applies it again later, which is harmless.
+  try {
+    configureWsl(loadSettings().wsl)
+  } catch (err) {
+    log.warn(`WSL config failed: ${String(err)}`)
+  }
   // Account housekeeping runs before any pane can exist: staging dirs a crash
   // mid-mint left behind are swept, and each account's shared pieces (skills,
   // settings, CLAUDE.md…) are relinked. Neither is worth failing a launch over.
