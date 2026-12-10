@@ -43,14 +43,17 @@ export interface LaunchOpts {
 
 /**
  * Which shell a pane will run, from what the renderer knows: the same choice
- * the PTY manager makes. WSL mode always runs a Linux shell through wsl.exe;
- * native Windows runs the Terminal setting, or PowerShell when it is empty. The
- * renderer cannot see main's own $SHELL, so a Windows app started from a POSIX
- * shell with no Terminal setting is read as PowerShell, like the default.
+ * the PTY manager makes. WSL mode, which only exists on Windows, always runs a
+ * Linux shell through wsl.exe. Otherwise every platform runs the Terminal
+ * setting, so a PowerShell one is PowerShell on Linux and macOS too. With no
+ * setting, Windows falls back to PowerShell and the others to a POSIX shell.
+ * The renderer cannot see main's own $SHELL, so a Windows app started from a
+ * POSIX shell with no Terminal setting is read as PowerShell, like the default.
  */
 export function paneShellFor(platform: string, wslMode: boolean, shellPath: string | undefined): PaneShell {
-  if (platform !== 'win32' || wslMode) return 'posix'
-  if (!shellPath) return 'powershell'
+  const isWindows = platform === 'win32'
+  if (isWindows && wslMode) return 'posix'
+  if (!shellPath) return isWindows ? 'powershell' : 'posix'
   return POWERSHELL_PATH_RE.test(shellPath.trim()) ? 'powershell' : 'posix'
 }
 

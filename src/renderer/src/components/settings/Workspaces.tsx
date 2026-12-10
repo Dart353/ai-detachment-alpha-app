@@ -203,14 +203,19 @@ const RULES_LABEL: Record<WorkbenchRulesState, string> = {
   modified: 'Rule edited by hand'
 }
 
+/** What a rule this build may not touch is, for the two states it would otherwise offer to change. */
+const LOCKED_RULES_LABEL: Partial<Record<WorkbenchRulesState, string>> = {
+  outdated: 'Rule from another build (left as it is)',
+  modified: 'Rule edited by hand (left as it is)'
+}
+
 /**
- * A rule this build may not touch (another build's, kept as it is) says so
- * instead of offering a change it would refuse.
+ * A rule this build may not touch (kept as it is) says so instead of offering
+ * a change it would refuse.
  */
 function rulesMeta(state: WorkbenchSetupState): string {
-  const changeable = state.rules === 'outdated' || state.rules === 'modified'
-  if (state.rulesLocked && changeable) return 'Rule from another build (left as it is)'
-  return RULES_LABEL[state.rules]
+  const lockedLabel = state.rulesLocked ? LOCKED_RULES_LABEL[state.rules] : undefined
+  return lockedLabel ?? RULES_LABEL[state.rules]
 }
 
 /**

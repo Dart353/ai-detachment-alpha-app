@@ -128,11 +128,28 @@ describe('buildLaunchCommand — a settings file in a PowerShell pane', () => {
 })
 
 describe('paneShellFor', () => {
-  it('is posix off Windows and in WSL mode', () => {
+  it('is posix off Windows with no Terminal setting, and in WSL mode', () => {
     expect(paneShellFor('linux', false, undefined)).toBe('posix')
     expect(paneShellFor('darwin', false, undefined)).toBe('posix')
+    expect(paneShellFor('linux', false, '')).toBe('posix')
     expect(paneShellFor('win32', true, undefined)).toBe('posix')
     expect(paneShellFor('win32', true, 'powershell.exe')).toBe('posix')
+  })
+
+  it('is PowerShell off Windows when the Terminal setting is pwsh', () => {
+    expect(paneShellFor('linux', false, 'pwsh')).toBe('powershell')
+    expect(paneShellFor('darwin', false, '/usr/local/bin/pwsh')).toBe('powershell')
+    expect(paneShellFor('linux', false, '/opt/microsoft/powershell/7/pwsh')).toBe('powershell')
+  })
+
+  it('ignores the WSL setting off Windows, where the PTY never runs wsl.exe', () => {
+    expect(paneShellFor('linux', true, 'pwsh')).toBe('powershell')
+    expect(paneShellFor('linux', true, undefined)).toBe('posix')
+  })
+
+  it('is posix off Windows with another shell set', () => {
+    expect(paneShellFor('linux', false, '/bin/bash')).toBe('posix')
+    expect(paneShellFor('darwin', false, '/bin/zsh')).toBe('posix')
   })
 
   it('is PowerShell on native Windows with no Terminal setting or a PowerShell one', () => {
