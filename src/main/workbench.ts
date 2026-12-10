@@ -174,7 +174,7 @@ export function workbenchState(rootDir: string): WorkbenchSetupState {
     page: isFile(path.join(hostRoot, WORKBENCH_FILE)),
     excluded: excludedState(hostRoot)
   }
-  return profile().isolated ? { ...state, rulesLocked: true } : state
+  return profile().test ? { ...state, rulesLocked: true } : state
 }
 
 export interface SetupOptions {
@@ -183,17 +183,18 @@ export interface SetupOptions {
 }
 
 /**
- * Whether setup writes the rule file. An isolated test profile only creates a
- * missing one, and never where it may not write (a workspace that is the home
- * folder would put it under `~/.claude`): it never updates or replaces one,
- * because two builds with different rules would rewrite each other's on every open.
+ * Whether setup writes the rule file. A test profile only creates a missing
+ * one, and never where it may not write (a workspace that is the home folder
+ * would put it under `~/.claude` in an isolated one): it never updates or
+ * replaces one, even with "Use my real setup" on, because two builds with
+ * different rules would rewrite each other's on every open.
  */
 function shouldWriteRules(
   rulesFile: string,
   rules: WorkbenchRulesState,
   options: SetupOptions
 ): boolean {
-  if (profile().isolated) return rules === 'missing' && nothingAt(rulesFile) && mayWrite(rulesFile)
+  if (profile().test) return rules === 'missing' && nothingAt(rulesFile) && mayWrite(rulesFile)
   return rules !== 'current' && (rules !== 'modified' || options.replaceModifiedRules === true)
 }
 

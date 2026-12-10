@@ -235,6 +235,52 @@ describe('setupWorkbench under an isolated test profile', () => {
   })
 })
 
+describe('setupWorkbench under a test profile using the real setup', () => {
+  beforeEach(() => {
+    setProfileForTests({
+      spec: { kind: 'named', name: 'dev', rawName: 'dev' },
+      realSetup: true,
+      userDataDir: at('userData'),
+      appData: at('appData'),
+      home: at('home')
+    })
+  })
+
+  afterEach(() => {
+    setProfileForTests(null)
+  })
+
+  it('still creates a missing rule', () => {
+    const result = setupWorkbench(root)
+    expect(result.ok && result.state.rules).toBe('current')
+    expect(read(WORKBENCH_RULES_FILE)).toBe(rulesFileText())
+  })
+
+  it('still leaves an outdated rule as it is and says the rules are locked', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const outdated = outdatedRuleText()
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), outdated)
+
+    const result = setupWorkbench(root)
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(outdated)
+    expect(result.ok && result.state.rules).toBe('outdated')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+  })
+
+  it('still leaves a hand-edited rule as it is even when asked to replace it', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const edited = `${rulesFileText()}\n- my own line\n`
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), edited)
+
+    const result = setupWorkbench(root, { replaceModifiedRules: true })
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(edited)
+    expect(result.ok && result.state.rules).toBe('modified')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+  })
+})
+
 describe('findRepo', () => {
   it('finds the repository above a workspace opened in a subfolder', () => {
     gitInit()
