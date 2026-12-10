@@ -2,7 +2,7 @@ import { app, ipcMain, type WebContents } from 'electron'
 import { CH } from '../../shared/ipc'
 import type { PtyDataEvent, PtyExitEvent, SpawnOpts } from '../../shared/types'
 import { mintCommandFor, resolveAccountEnv } from '../accounts'
-import { feedMintOutput } from '../accountMint'
+import { feedMintOutput, mintEnvDirFor } from '../accountMint'
 import { log } from '../log'
 import { paneTap } from '../paneTap'
 import { isWsl, toStored } from '../platform'
@@ -62,6 +62,9 @@ export function registerPtyIpc(ctx: IpcCtx): void {
       const command = mintCommandFor(opts.id, opts.mint.configDir)
       if (!command) return false
       spawnOpts = { ...spawnOpts, command, kind: 'terminal', accountId: undefined }
+      // In WSL mode the sign-in runs in the distro, under the staging dir's Linux path.
+      const envDir = mintEnvDirFor(opts.id, opts.mint.configDir) ?? opts.mint.configDir
+      spawnOpts.mint = { configDir: envDir }
     }
 
     // The spawning WebContents owns this PTY: its output streams back to that

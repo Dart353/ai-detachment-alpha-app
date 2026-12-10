@@ -6,6 +6,18 @@ import {
   type ClaudeAccount,
   type ClaudeAccountBackend
 } from '../shared/types'
+import {
+  adoptWslStagingDir,
+  createWslAccountDir,
+  ensureWslAccountDir,
+  wslAccountsRoot,
+  wslAccountsWanted,
+  wslBridge,
+  wslClaudeDir,
+  WslFolderExistsError,
+  wslRootNames,
+  type WslBridge
+} from './accountsWsl'
 import { claudeDir } from './platform'
 import { mayWrite } from './profile'
 
@@ -21,6 +33,11 @@ import { mayWrite } from './profile'
  *
  * `undefined` everywhere means "the user's own ~/.claude": no account record,
  * no env changes, the behaviour of the app before any account was added.
+ *
+ * In WSL mode Claude Code runs inside the distro, so an account's folder lives
+ * there instead (see `accountsWsl.ts`). The record keeps both: `configDir` is
+ * the folder under userData and `wsl` the Linux folder in the distro it was
+ * prepared for, so turning WSL mode off loses nothing.
  */
 
 const ACCOUNT_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/
@@ -32,6 +49,12 @@ const API_KEY_PREFIX = 'sk-ant-'
 const MAX_LABEL_LENGTH = 80
 /** Only a staging dir the mint flow created may be adopted as a config dir. */
 const MINT_DIR_PREFIX = '.mint-'
+const WSL_HOME_MISSING_FOR_CREATE =
+  'The WSL home could not be found, so the account cannot be created.'
+const WSL_FOLDER_FAILED = 'The account folder could not be created inside WSL.'
+/** How many folder names an account tries in the distro before giving up. */
+const MAX_WSL_FOLDER_ATTEMPTS = 50
+const UNSAFE_PATH_CHARS_RE = /[\0\r\n]/
 
 /**
  * A failure whose message is written for the user and carries nothing private.
@@ -54,6 +77,13 @@ interface StoredAccount {
   addedAt: number
   /** Which generation of the shared-pieces layout this dir has been through. */
   sharesVersion?: number
+  /** The account's folder inside a WSL distro (a Linux path), once prepared there. */
+  wsl?: StoredWslFolder
+}
+
+interface StoredWslFolder {
+  distro: string
+  configDir: string
 }
 
 interface AccountStore {
@@ -95,7 +125,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** One entry survives loading only if every field it is used by is intact. */
 function validAccount(raw: unknown): StoredAccount | null {
   if (!isRecord(raw)) return null
-  const { id, label, backend, configDir, addedAt, sharesVersion } = raw
+  const { id, label, backend, configDir, addedAt, sharesVersion, wsl } = raw
   if (typeof id !== 'string' || !ACCOUNT_ID_RE.test(id)) return null
   if (typeof label !== 'string' || !label) return null
   if (backend !== 'api-key' && backend !== 'subscription') return null
@@ -106,8 +136,21 @@ function validAccount(raw: unknown): StoredAccount | null {
     backend,
     configDir,
     addedAt: typeof addedAt === 'number' ? addedAt : 0,
-    ...(typeof sharesVersion === 'number' ? { sharesVersion } : {})
+    ...(typeof sharesVersion === 'number' ? { sharesVersion } : {}),
+    ...(validWslFolder(wsl) ? { wsl: { distro: wsl.distro, configDir: wsl.configDir } } : {})
   }
+}
+
+function validWslFolder(raw: unknown): raw is StoredWslFolder {
+  if (!isRecord(raw)) return false
+  const { distro, configDir } = raw
+  return (
+    typeof distro === 'string' &&
+    distro !== '' &&
+    typeof configDir === 'string' &&
+    configDir.startsWith('/') &&
+    !UNSAFE_PATH_CHARS_RE.test(configDir)
+  )
 }
 
 function loadStore(): AccountStore {
@@ -252,12 +295,35 @@ function validatedApiKey(value: string | undefined): string {
 
 /* === the account list ===================================================== */
 
-function publicAccount(account: StoredAccount, hasSecret: boolean): ClaudeAccount {
+/**
+ * The account's Linux folder when it has been prepared in the bridge's distro
+ * under this profile's accounts root, else null. A folder under another root
+ * (prepared while "Use my real setup" was on, say) is not this profile's.
+ */
+function wslPreparedDir(bridge: WslBridge, account: StoredAccount): string | null {
+  if (account.wsl?.distro !== bridge.distro) return null
+  const root = wslAccountsRoot(bridge)
+  if (root === null || path.posix.dirname(account.wsl.configDir) !== root) return null
+  return account.wsl.configDir
+}
+
+/** The folder this account's panes use, as a path this process can open. */
+function accountHostDir(account: StoredAccount, bridge: WslBridge | null): string {
+  if (bridge === null) return account.configDir
+  const preparedDir = wslPreparedDir(bridge, account)
+  return preparedDir === null ? account.configDir : bridge.toHost(preparedDir)
+}
+
+function publicAccount(
+  account: StoredAccount,
+  hasSecret: boolean,
+  bridge: WslBridge | null = wslBridge()
+): ClaudeAccount {
   return {
     id: account.id,
     label: account.label,
     backend: account.backend,
-    configDir: account.configDir,
+    configDir: accountHostDir(account, bridge),
     addedAt: account.addedAt,
     hasSecret
   }
@@ -278,9 +344,12 @@ export function defaultAccount(): ClaudeAccount {
 /** Every account, default first. Secrets are reported only as `hasSecret`. */
 export function listAccounts(): ClaudeAccount[] {
   const store = loadStore()
+  const bridge = wslBridge()
   return [
     defaultAccount(),
-    ...store.accounts.map((account) => publicAccount(account, Boolean(store.secrets[account.id])))
+    ...store.accounts.map((account) =>
+      publicAccount(account, Boolean(store.secrets[account.id]), bridge)
+    )
   ]
 }
 
@@ -324,6 +393,7 @@ export function addAccount(input: AddAccountInput): ClaudeAccount {
  * an arbitrary directory would rename it into place and clobber its contents.
  */
 export function addAccountFromMint(input: AddAccountInput, stagingDir: string): ClaudeAccount {
+  if (wslAccountsWanted()) return createAccount(input, wslStagingDirFor(stagingDir))
   const resolved = path.resolve(stagingDir)
   if (
     path.dirname(resolved) !== path.resolve(accountsRoot()) ||
@@ -334,32 +404,73 @@ export function addAccountFromMint(input: AddAccountInput, stagingDir: string): 
   return createAccount(input, resolved)
 }
 
-function createAccount(input: AddAccountInput, adoptConfigDir?: string): ClaudeAccount {
-  const label = input.label.trim()
-  if (!label) throw new AccountError('Account label is required.')
+/**
+ * The Linux path of a WSL staging folder given as a host path, asserted to be
+ * a direct child of the distro's accounts root and named like a staging dir.
+ */
+function wslStagingDirFor(stagingDir: string): string {
+  const { bridge, root } = requireWslRoot(WSL_HOME_MISSING_FOR_CREATE)
+  const resolved = path.resolve(stagingDir)
+  const name = path.basename(resolved)
+  const insideRoot = path.dirname(resolved) === path.resolve(bridge.toHost(root))
+  if (!insideRoot || !name.startsWith(MINT_DIR_PREFIX)) {
+    throw new AccountError('That sign-in did not run in a staging area this app created.')
+  }
+  return path.posix.join(root, name)
+}
+
+/** The bridge and the distro's accounts root, or an AccountError with `message`. */
+function requireWslRoot(message: string): { bridge: WslBridge; root: string } {
+  const bridge = wslBridge()
+  const root = bridge === null ? null : wslAccountsRoot(bridge)
+  if (bridge === null || root === null) throw new AccountError(message)
+  return { bridge, root }
+}
+
+function encryptedSecret(input: AddAccountInput): string {
   const secret =
     input.backend === 'subscription'
       ? validatedSetupToken(input.oauthToken)
       : validatedApiKey(input.apiKey)
   // Encrypt before anything touches the disk. A keychain that refuses here would
   // otherwise leave an orphaned config dir behind and burn the name it took.
-  const ciphertext = secretCodec().encrypt(secret)
+  return secretCodec().encrypt(secret)
+}
 
-  const store = loadStore()
-  const root = accountsRoot()
-  // A removed account's config dir stays on disk (its transcripts are the
-  // user's history); a new account must never adopt or rename into it. Names
-  // already sitting in the accounts root count as taken alongside store ids.
+/**
+ * Names already used by an account record or a folder in a root; a new id
+ * avoids them all. A removed account's config dir stays on disk (its
+ * transcripts are the user's history); a new account must never adopt or
+ * rename into it.
+ */
+function takenIds(store: AccountStore, extraNames: string[]): Set<string> {
   const taken = new Set(store.accounts.map((account) => account.id))
+  for (const name of extraNames) taken.add(name)
   try {
-    for (const entry of fs.readdirSync(root)) taken.add(entry)
+    for (const entry of fs.readdirSync(accountsRoot())) taken.add(entry)
   } catch {
     // No accounts root yet; nothing extra is taken.
   }
+  return taken
+}
+
+function newAccountId(label: string, taken: Set<string>): string {
   const id = uniqueId(label, taken)
   if (!ACCOUNT_ID_RE.test(id)) {
     throw new AccountError('Could not create a safe account identifier.')
   }
+  return id
+}
+
+function createAccount(input: AddAccountInput, adoptConfigDir?: string): ClaudeAccount {
+  if (wslAccountsWanted()) return createWslAccount(input, adoptConfigDir)
+  const label = input.label.trim()
+  if (!label) throw new AccountError('Account label is required.')
+  const ciphertext = encryptedSecret(input)
+
+  const store = loadStore()
+  const root = accountsRoot()
+  const id = newAccountId(label, takenIds(store, []))
   const configDir = path.join(root, id)
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
   if (adoptConfigDir && fs.existsSync(adoptConfigDir)) {
@@ -383,6 +494,159 @@ function createAccount(input: AddAccountInput, adoptConfigDir?: string): ClaudeA
   store.secrets[id] = ciphertext
   saveStore(store)
   return publicAccount(account, true)
+}
+
+/**
+ * Create an account whose folder lives in the distro. `adoptStagingDir` is the
+ * Linux path of a sign-in staging folder. The userData folder is only recorded,
+ * not created: it is used if WSL mode is turned off later.
+ */
+function createWslAccount(input: AddAccountInput, adoptStagingDir?: string): ClaudeAccount {
+  const label = input.label.trim()
+  if (!label) throw new AccountError('Account label is required.')
+  const ciphertext = encryptedSecret(input)
+  const { bridge, root } = requireWslRoot(WSL_HOME_MISSING_FOR_CREATE)
+  const store = loadStore()
+  const taken = takenIds(store, wslRootNames(bridge))
+  const { id, dir } = adoptStagingDir
+    ? adoptStagingAsAccountDir(bridge, root, label, taken, adoptStagingDir)
+    : createFreshWslAccountDir(bridge, root, label, taken)
+  linkAndSeedWslAccountDir(bridge, dir)
+  const account: StoredAccount = {
+    id,
+    label,
+    backend: input.backend,
+    configDir: path.join(accountsRoot(), id),
+    addedAt: Date.now(),
+    sharesVersion: ACCOUNT_SHARES_VERSION,
+    wsl: { distro: bridge.distro, configDir: dir }
+  }
+  store.accounts.push(account)
+  store.secrets[id] = ciphertext
+  saveStore(store)
+  return publicAccount(account, true, bridge)
+}
+
+/**
+ * Move a sign-in staging folder into place as a new account's folder. A name
+ * already taken in the distro (the listing may have missed it) is skipped and
+ * the next id tried, so the sign-in can always complete.
+ */
+function adoptStagingAsAccountDir(
+  bridge: WslBridge,
+  root: string,
+  label: string,
+  taken: Set<string>,
+  stagingDir: string
+): { id: string; dir: string } {
+  for (let attempt = 0; attempt < MAX_WSL_FOLDER_ATTEMPTS; attempt++) {
+    const id = newAccountId(label, taken)
+    if (adoptedAs(bridge, stagingDir, id)) return { id, dir: path.posix.join(root, id) }
+    taken.add(id)
+  }
+  throw new AccountError(WSL_FOLDER_FAILED)
+}
+
+/** True when the staging folder now is account `id`'s; false when that name is taken. */
+function adoptedAs(bridge: WslBridge, stagingDir: string, id: string): boolean {
+  try {
+    adoptWslStagingDir(bridge, stagingDir, id)
+    return true
+  } catch (error) {
+    if (error instanceof WslFolderExistsError) return false
+    throw new AccountError(WSL_FOLDER_FAILED)
+  }
+}
+
+/**
+ * Create a folder for a new account under a fresh id. A name already taken
+ * in the distro (a folder that appeared after the listing) is skipped, never
+ * taken over.
+ */
+function createFreshWslAccountDir(
+  bridge: WslBridge,
+  root: string,
+  label: string,
+  taken: Set<string>
+): { id: string; dir: string } {
+  for (let attempt = 0; attempt < MAX_WSL_FOLDER_ATTEMPTS; attempt++) {
+    const id = newAccountId(label, taken)
+    const dir = path.posix.join(root, id)
+    if (createWslAccountDirOrFail(bridge, dir)) return { id, dir }
+    taken.add(id)
+  }
+  throw new AccountError(WSL_FOLDER_FAILED)
+}
+
+/** True when the folder was created; false when something is already there. */
+function createWslAccountDirOrFail(bridge: WslBridge, dir: string): boolean {
+  try {
+    return createWslAccountDir(bridge, dir)
+  } catch {
+    throw new AccountError(WSL_FOLDER_FAILED)
+  }
+}
+
+/**
+ * Link the shared pieces into a folder that now belongs to the account, and
+ * seed it. A failed link does not undo the account: the folder is already
+ * its own, and the heal on its next pane spawn finishes the links.
+ */
+function linkAndSeedWslAccountDir(bridge: WslBridge, dir: string): void {
+  try {
+    ensureWslAccountDir(bridge, dir, 'adopt')
+  } catch {
+    // Finished by the spawn-time heal.
+  }
+  seedWslAccount(bridge, dir)
+}
+
+/** Onboarding pre-answered and theme carried over from the WSL `~/.claude.json`, as natively. */
+function seedWslAccount(bridge: WslBridge, dir: string): void {
+  const hostDir = bridge.toHost(dir)
+  if (!mayWrite(path.join(hostDir, '.claude.json'))) return
+  seedAccountClaudeJson(hostDir, bridge.toHost(wslClaudeDir(bridge)))
+}
+
+/**
+ * Prepare an account's folder in the distro: a new folder named after the
+ * account (`<id>`, else `<id>-2`, `<id>-3`, … — a folder already there is
+ * never taken over), the shared pieces linked in, `.claude.json` seeded, and
+ * the record pointed at it. The userData folder is not read, moved or
+ * deleted. Throws when no folder could be created.
+ */
+function prepareWslAccount(bridge: WslBridge, account: StoredAccount): string {
+  const root = wslAccountsRoot(bridge)
+  if (root === null) throw new AccountError('The accounts folder in WSL could not be found.')
+  const dir = createMigrationDir(bridge, root, account.id)
+  linkAndSeedWslAccountDir(bridge, dir)
+  account.wsl = { distro: bridge.distro, configDir: dir }
+  return dir
+}
+
+function createMigrationDir(bridge: WslBridge, root: string, id: string): string {
+  for (let attempt = 1; attempt <= MAX_WSL_FOLDER_ATTEMPTS; attempt++) {
+    const name = attempt === 1 ? id : `${id}-${attempt}`
+    const dir = path.posix.join(root, name)
+    if (createWslAccountDirOrFail(bridge, dir)) return dir
+  }
+  throw new AccountError(WSL_FOLDER_FAILED)
+}
+
+/**
+ * The account's Linux folder, preparing it (and saving the record) first when
+ * it is not yet. Throws on failure.
+ */
+function prepareWslAccountIfNeeded(
+  bridge: WslBridge,
+  store: AccountStore,
+  account: StoredAccount
+): string {
+  const preparedDir = wslPreparedDir(bridge, account)
+  if (preparedDir !== null) return preparedDir
+  const dir = prepareWslAccount(bridge, account)
+  saveStore(store)
+  return dir
 }
 
 /** Replace a subscription account's credential without disturbing its config,
@@ -436,12 +700,76 @@ export function resolveAccountEnv(accountId?: string): AccountEnv | undefined {
   if (!account) return undefined
   const secret = accountSecret(account.id)
   if (!secret) throw new AccountError(`Claude account ${account.label} has no stored credential.`)
+  const configDir = wslAccountsWanted()
+    ? readyWslAccountDir(store, account)
+    : readyNativeAccountDir(account)
+  return account.backend === 'subscription'
+    ? { configDir, oauthToken: secret }
+    : { configDir, apiKey: secret }
+}
+
+function readyNativeAccountDir(account: StoredAccount): string {
+  // An account created in WSL mode never had its userData folder made.
+  try {
+    fs.mkdirSync(account.configDir, { recursive: true, mode: 0o700 })
+  } catch {
+    // The heal and the spawn report what is really wrong.
+  }
   // Cheap lstat pass per spawn: recreate missing share links, and fold a
   // settings.json that a CLI write un-linked back into the shared source.
   ensureSharedUserPieces(account.configDir, undefined, 'heal')
-  return account.backend === 'subscription'
-    ? { configDir: account.configDir, oauthToken: secret }
-    : { configDir: account.configDir, apiKey: secret }
+  // An account created in WSL mode was seeded in the distro only; without
+  // this its first native pane would show Claude's first-run screens.
+  if (!fs.existsSync(path.join(account.configDir, '.claude.json'))) {
+    seedAccountClaudeJson(account.configDir)
+  }
+  return account.configDir
+}
+
+/**
+ * The Linux folder an account's pane runs under in WSL mode. The spawn is
+ * refused rather than run under the default sign-in when it cannot be had.
+ */
+function readyWslAccountDir(store: AccountStore, account: StoredAccount): string {
+  const bridge = wslBridge()
+  if (bridge === null) {
+    throw new AccountError('The WSL home could not be found, so this Claude account cannot start.')
+  }
+  const alreadyPrepared = wslPreparedDir(bridge, account) !== null
+  let dir: string
+  try {
+    dir = prepareWslAccountIfNeeded(bridge, store, account)
+  } catch {
+    throw new AccountError(`Claude account ${account.label} could not be prepared inside WSL.`)
+  }
+  if (alreadyPrepared) {
+    try {
+      ensureWslAccountDir(bridge, dir, 'heal')
+    } catch {
+      // A missed heal only costs a shared piece until the next spawn.
+    }
+  }
+  return dir
+}
+
+/**
+ * Make sure this account's folder for the current mode exists, without touching its credential.
+ * True when the folder the account's panes will run under is ready.
+ */
+export function ensureAccountFolder(accountId?: string): boolean {
+  if (!accountId || accountId === DEFAULT_ACCOUNT_ID) return true
+  if (!wslAccountsWanted()) return true
+  const store = loadStore()
+  const account = store.accounts.find((entry) => entry.id === accountId)
+  if (!account) return true
+  const bridge = wslBridge()
+  if (bridge === null) return false
+  try {
+    prepareWslAccountIfNeeded(bridge, store, account)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -476,7 +804,7 @@ export function accountConfigDir(accountId?: string): string {
 export function accountProjectsRoot(accountId?: string): string | undefined {
   if (!accountId || accountId === DEFAULT_ACCOUNT_ID) return undefined
   const account = loadStore().accounts.find((entry) => entry.id === accountId)
-  return account ? path.join(account.configDir, 'projects') : undefined
+  return account ? path.join(accountHostDir(account, wslBridge()), 'projects') : undefined
 }
 
 /**
@@ -671,6 +999,10 @@ export function seedAccountClaudeJson(configDir: string, sourceDir: string = cla
 
 /** Startup pass: retro-fit sharing onto accounts created before it existed. */
 export function reconcileAccountShares(): void {
+  if (wslAccountsWanted()) {
+    reconcileWslAccounts()
+    return
+  }
   const store = loadStore()
   let changed = false
   for (const account of store.accounts) {
@@ -681,6 +1013,33 @@ export function reconcileAccountShares(): void {
       changed = true
     } else {
       ensureSharedUserPieces(account.configDir, undefined, 'heal')
+    }
+  }
+  if (changed) saveStore(store)
+}
+
+/**
+ * Startup pass in WSL mode: migrate each account into the distro once (its
+ * userData folder stays as it was), and heal the ones already there. One
+ * failure does not stop the rest; an unreachable distro is retried on the
+ * account's next pane spawn.
+ */
+function reconcileWslAccounts(): void {
+  const bridge = wslBridge()
+  if (bridge === null) return
+  const store = loadStore()
+  let changed = false
+  for (const account of store.accounts) {
+    try {
+      const preparedDir = wslPreparedDir(bridge, account)
+      if (preparedDir === null) {
+        prepareWslAccount(bridge, account)
+        changed = true
+      } else {
+        ensureWslAccountDir(bridge, preparedDir, 'heal')
+      }
+    } catch {
+      // Retried on this account's next pane spawn.
     }
   }
   if (changed) saveStore(store)

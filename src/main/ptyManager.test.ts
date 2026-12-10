@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IPty } from 'node-pty'
-import { PtyManager, scanPromptSignal, type PtySpawn } from './ptyManager'
+import { PtyManager, scanPromptSignal, type PtyManagerDeps, type PtySpawn } from './ptyManager'
 import type { SpawnOpts } from '../shared/types'
 
 // node-pty is a native module built for Electron's ABI; the manager only ever
@@ -16,6 +16,10 @@ vi.mock('node-pty', () => ({
     throw new Error('node-pty must not be spawned from tests')
   }
 }))
+
+// WSL mode is switched per test; every other test runs native.
+const wsl = vi.hoisted(() => ({ on: false }))
+vi.mock('./platform', () => ({ isWsl: () => wsl.on, wslDistro: () => 'TestDistro' }))
 
 const PROMPT_READY_SIGNAL = '\x1b[?2004h'
 
@@ -56,10 +60,21 @@ function fakePty(pid: number): FakePty {
   return fake
 }
 
-/** A manager whose spawns are fakes, plus the fakes in spawn order. */
-function managerWithFakes(): { manager: PtyManager; spawned: FakePty[] } {
+/** What one call to the spawn seam was given. */
+interface SpawnCall {
+  file: string
+  args: string[]
+  options: Parameters<PtySpawn>[2]
+}
+
+/** A manager whose spawns are fakes, plus the fakes and the spawn calls in order. */
+function managerWithFakes(
+  overrides: Partial<Pick<PtyManagerDeps, 'fullscreenTui' | 'accountEnv'>> = {}
+): { manager: PtyManager; spawned: FakePty[]; calls: SpawnCall[] } {
   const spawned: FakePty[] = []
-  const spawnPty: PtySpawn = () => {
+  const calls: SpawnCall[] = []
+  const spawnPty: PtySpawn = (file, args, options) => {
+    calls.push({ file, args, options })
     const fake = fakePty(1000 + spawned.length)
     spawned.push(fake)
     return fake.proc
@@ -68,15 +83,18 @@ function managerWithFakes(): { manager: PtyManager; spawned: FakePty[] } {
     fullscreenTui: () => true,
     shellPath: () => undefined,
     accountEnv: () => undefined,
-    spawnPty
+    spawnPty,
+    ...overrides
   })
-  return { manager, spawned }
+  return { manager, spawned, calls }
 }
 
 const claudePane: SpawnOpts = { id: 'pane-1', kind: 'claude', command: 'claude' }
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
+  wsl.on = false
 })
 
 describe('scanPromptSignal', () => {
@@ -192,5 +210,239 @@ describe('PtyManager proc identity', () => {
 
     second.emitData(PROMPT_READY_SIGNAL)
     expect(second.writes).toEqual(['claude\r'])
+  })
+})
+
+const FAKE_OAUTH_TOKEN = 'sk-ant-oat01-' + 'a'.repeat(67)
+const FAKE_API_KEY = 'sk-ant-api03-' + 'b'.repeat(40)
+const WORKBENCH_FILE = '/home/tester/proj/.workbench/agents/pane-1.html'
+const RESUME_COMMAND = 'claude --resume 0123abcd-ef'
+
+/** Inherited variables ADA must strip, replace or leave alone. */
+function stubInheritedEnv(): void {
+  vi.stubEnv('ANTHROPIC_API_KEY', FAKE_API_KEY)
+  vi.stubEnv('CLAUDECODE', '1')
+  vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'parent-session')
+  vi.stubEnv('CLAUDE_CODE_CHILD_SESSION', '1')
+  vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli')
+  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
+  vi.stubEnv('CLAUDE_CODE_NO_FLICKER', '1')
+  vi.stubEnv('ADA_WORKBENCH', '/home/tester/other/.workbench/agents/other.html')
+  vi.stubEnv('ADA_PANE_ID', 'other-pane')
+  vi.stubEnv('WSLENV', 'FOO/p')
+}
+
+/** process.env as the test stubbed it, minus every name ADA always strips. */
+function inheritedBase(): Record<string, string> {
+  const base = { ...process.env } as Record<string, string>
+  for (const name of [
+    'CLAUDECODE',
+    'CLAUDE_CODE_SESSION_ID',
+    'CLAUDE_CODE_CHILD_SESSION',
+    'CLAUDE_CODE_ENTRYPOINT',
+    'ELECTRON_RUN_AS_NODE',
+    'CLAUDE_CODE_NO_FLICKER',
+    'ADA_WORKBENCH',
+    'ADA_PANE_ID'
+  ]) {
+    delete base[name]
+  }
+  return base
+}
+
+/** The first thing typed into the pane once its shell shows a prompt. */
+function typedAfterPrompt(shell: FakePty): string | undefined {
+  shell.emitData(PROMPT_READY_SIGNAL)
+  return shell.writes[0]
+}
+
+function wslenvEntries(env: Record<string, string>): string[] {
+  return (env.WSLENV ?? '').split(':').filter((entry) => entry)
+}
+
+describe('PtyManager pane environment off WSL', () => {
+  it('gives a subscription Claude pane exactly today\'s env plus its pane id', () => {
+    stubInheritedEnv()
+    const { manager, spawned, calls } = managerWithFakes({
+      accountEnv: () => ({ configDir: '/tmp/acct', oauthToken: FAKE_OAUTH_TOKEN })
+    })
+    manager.spawn(
+      { id: 'pane-1', kind: 'claude', command: RESUME_COMMAND, accountId: 'work', workbenchFile: WORKBENCH_FILE },
+      () => undefined,
+      () => undefined
+    )
+
+    const expected = inheritedBase()
+    delete expected.ANTHROPIC_API_KEY
+    delete expected.ANTHROPIC_AUTH_TOKEN
+    expect(calls[0].options.env).toEqual({
+      ...expected,
+      TERM: 'xterm-256color',
+      DISABLE_AUTO_UPDATE: 'true',
+      CLAUDE_CODE_NO_FLICKER: '1',
+      ADA_WORKBENCH: WORKBENCH_FILE,
+      CLAUDE_CONFIG_DIR: '/tmp/acct',
+      CLAUDE_CODE_OAUTH_TOKEN: FAKE_OAUTH_TOKEN,
+      ADA_PANE_ID: 'pane-1',
+      WSLENV: 'FOO/p'
+    })
+    expect(calls[0].options.env).not.toHaveProperty('ANTHROPIC_API_KEY')
+    expect(typedAfterPrompt(spawned[0])).toBe(`${RESUME_COMMAND}\r`)
+  })
+
+  it('gives a default-account Claude pane every inherited credential unchanged', () => {
+    stubInheritedEnv()
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'fake-auth-token')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', FAKE_OAUTH_TOKEN)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '/home/tester/.claude-own')
+    const { manager, calls } = managerWithFakes()
+    manager.spawn(claudePane, () => undefined, () => undefined)
+
+    expect(calls[0].options.env).toEqual({
+      ...inheritedBase(),
+      TERM: 'xterm-256color',
+      DISABLE_AUTO_UPDATE: 'true',
+      CLAUDE_CODE_NO_FLICKER: '1',
+      ADA_PANE_ID: 'pane-1',
+      ANTHROPIC_API_KEY: FAKE_API_KEY,
+      ANTHROPIC_AUTH_TOKEN: 'fake-auth-token',
+      CLAUDE_CODE_OAUTH_TOKEN: FAKE_OAUTH_TOKEN,
+      CLAUDE_CONFIG_DIR: '/home/tester/.claude-own',
+      WSLENV: 'FOO/p'
+    })
+  })
+
+  it('gives an API-key account pane its own key and none of the inherited tokens', () => {
+    stubInheritedEnv()
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'fake-auth-token')
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', FAKE_OAUTH_TOKEN)
+    const accountKey = 'sk-ant-api03-' + 'c'.repeat(40)
+    const { manager, calls } = managerWithFakes({
+      accountEnv: () => ({ configDir: '/tmp/acct-key', apiKey: accountKey })
+    })
+    manager.spawn({ ...claudePane, accountId: 'key' }, () => undefined, () => undefined)
+
+    const expected = inheritedBase()
+    delete expected.ANTHROPIC_AUTH_TOKEN
+    delete expected.CLAUDE_CODE_OAUTH_TOKEN
+    expect(calls[0].options.env).toEqual({
+      ...expected,
+      TERM: 'xterm-256color',
+      DISABLE_AUTO_UPDATE: 'true',
+      CLAUDE_CODE_NO_FLICKER: '1',
+      ADA_PANE_ID: 'pane-1',
+      CLAUDE_CONFIG_DIR: '/tmp/acct-key',
+      ANTHROPIC_API_KEY: accountKey
+    })
+  })
+
+  it('gives a terminal pane the inherited env plus the startup variables only', () => {
+    stubInheritedEnv()
+    const { manager, calls } = managerWithFakes()
+    manager.spawn(
+      { id: 'pane-2', kind: 'terminal', workbenchFile: WORKBENCH_FILE },
+      () => undefined,
+      () => undefined
+    )
+
+    expect(calls[0].options.env).toEqual({
+      ...inheritedBase(),
+      TERM: 'xterm-256color',
+      DISABLE_AUTO_UPDATE: 'true'
+    })
+  })
+
+  it('gives an ssh pane the inherited env plus the startup variables and types its command as is', () => {
+    stubInheritedEnv()
+    const { manager, spawned, calls } = managerWithFakes()
+    manager.spawn(
+      { id: 'pane-3', kind: 'ssh', command: 'ssh host', workbenchFile: WORKBENCH_FILE },
+      () => undefined,
+      () => undefined
+    )
+
+    expect(calls[0].options.env).toEqual({
+      ...inheritedBase(),
+      TERM: 'xterm-256color',
+      DISABLE_AUTO_UPDATE: 'true'
+    })
+    expect(typedAfterPrompt(spawned[0])).toBe('ssh host\r')
+  })
+
+  it('strips an inherited fullscreen flag when the setting is off', () => {
+    stubInheritedEnv()
+    const { manager, calls } = managerWithFakes({ fullscreenTui: () => false })
+    manager.spawn(claudePane, () => undefined, () => undefined)
+
+    expect(calls[0].options.env).not.toHaveProperty('CLAUDE_CODE_NO_FLICKER')
+  })
+})
+
+describe('PtyManager pane environment in WSL mode', () => {
+  it('launches wsl.exe into the pane\'s Linux folder', () => {
+    wsl.on = true
+    const { manager, calls } = managerWithFakes()
+    manager.spawn({ ...claudePane, cwd: '/home/tester/proj' }, () => undefined, () => undefined)
+
+    expect(calls[0].file).toBe('wsl.exe')
+    expect(calls[0].args).toEqual(['-d', 'TestDistro', '--cd', '/home/tester/proj'])
+  })
+
+  it('types plain variables and lists secrets and startup variables in WSLENV', () => {
+    wsl.on = true
+    stubInheritedEnv()
+    const { manager, spawned, calls } = managerWithFakes({
+      accountEnv: () => ({ configDir: '/home/tester/.ada/accounts/claude/work', oauthToken: FAKE_OAUTH_TOKEN })
+    })
+    manager.spawn(
+      { id: 'pane-1', kind: 'claude', command: RESUME_COMMAND, accountId: 'work', workbenchFile: WORKBENCH_FILE },
+      () => undefined,
+      () => undefined
+    )
+
+    const typed = typedAfterPrompt(spawned[0]) ?? ''
+    expect(typed.startsWith('env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ')).toBe(true)
+    expect(typed.endsWith(` ${RESUME_COMMAND}\r`)).toBe(true)
+    expect(typed).toContain('CLAUDE_CONFIG_DIR=/home/tester/.ada/accounts/claude/work')
+    expect(typed).toContain('ADA_PANE_ID=')
+    expect(typed).not.toContain(FAKE_OAUTH_TOKEN)
+
+    const entries = wslenvEntries(calls[0].options.env)
+    for (const entry of ['FOO/p', 'CLAUDE_CODE_OAUTH_TOKEN/u', 'TERM/u', 'DISABLE_AUTO_UPDATE/u']) {
+      expect(entries.filter((listed) => listed === entry), entry).toHaveLength(1)
+    }
+  })
+
+  it('types the mint run\'s staging folder and clears every credential', () => {
+    wsl.on = true
+    stubInheritedEnv()
+    const { manager, spawned } = managerWithFakes()
+    manager.spawn(
+      {
+        id: 'mint-1',
+        kind: 'terminal',
+        command: 'claude setup-token',
+        mint: { configDir: '/home/tester/.ada/accounts/claude/.mint-abc' }
+      },
+      () => undefined,
+      () => undefined
+    )
+
+    expect(typedAfterPrompt(spawned[0])).toBe(
+      'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
+        'CLAUDE_CONFIG_DIR=/home/tester/.ada/accounts/claude/.mint-abc claude setup-token\r'
+    )
+  })
+
+  it('types nothing into a terminal pane without a command and lists its variables in WSLENV', () => {
+    wsl.on = true
+    const { manager, spawned, calls } = managerWithFakes()
+    manager.spawn({ id: 'pane-2', kind: 'terminal' }, () => undefined, () => undefined)
+
+    spawned[0].emitData(PROMPT_READY_SIGNAL)
+    expect(spawned[0].writes).toEqual([])
+    const entries = wslenvEntries(calls[0].options.env)
+    expect(entries).toContain('TERM/u')
+    expect(entries).toContain('DISABLE_AUTO_UPDATE/u')
   })
 })

@@ -38,12 +38,15 @@ this app ports with their reasoning comments and neutral vocabulary.
 | `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every write ADA makes on its own outside userData asks it (the explorer's rename, create, move and trash are the user's, like a terminal command, and do not). Two of ADA's own writes skip it and are safe by other means: phone attachments go to a per-profile temp folder, and the login item is blocked for test profiles |
 | `store.ts` | the JSON files under userData (state, settings, archive, recents, layouts) |
 | `ptyManager.ts` | node-pty processes, flow control, the prompt-ready gate, clean child env |
+| `paneEnv.ts` | how each variable ADA sets for a pane reaches the agent: typed in front of the command or listed in WSLENV; the only WSLENV writer |
 | `sessionWatcher.ts` | claims a Claude transcript per pane and reports what it says |
 | `platform.ts` | WSL mode: the single source of truth for path translation and `.claude` |
 | `cliPath.ts` | where the `claude` binary is (probe once, cache, Settings override) |
 | `hooks.ts` | installing and tailing Claude Code's Stop/Notification hooks |
 | `usage.ts` / `planUsage.ts` | per-session token attribution and the plan/limit windows |
 | `accounts.ts` / `accountMint.ts` | multiple Claude accounts and their config dirs |
+| `accountsWsl.ts` | account and sign-in staging folders inside the WSL distro, made and healed through wsl.exe with real links |
+| `sessionCarry.ts` | copies an older session into an account's folder before its first resume in WSL mode |
 | `fileTree.ts`, `git.ts`, `ssh.ts` | explorer listings, branch + dirty flag, `~/.ssh/config` |
 | `protocol.ts` | the `ada-file://` scheme the sandboxed renderer reads files through |
 | `relayGuard.ts` | keeps a test profile off the installed ADA's relay |

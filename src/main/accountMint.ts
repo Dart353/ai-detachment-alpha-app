@@ -10,6 +10,15 @@ import {
   findAccount,
   replaceAccountOauthToken
 } from './accounts'
+import {
+  createWslStagingDir,
+  removeWslStagingDirs,
+  wslAccountsRoot,
+  wslAccountsWanted,
+  wslBridge,
+  wslRootNames,
+  type WslBridge
+} from './accountsWsl'
 
 /**
  * The subscription-account mint flow.
@@ -30,10 +39,20 @@ import {
  *  - completion, which adopts the staging dir as the new account's config dir
  *    (whatever state the sign-in wrote comes along) and encrypts the token;
  *  - cleanup for cancels and for staging dirs orphaned by a crash.
+ *
+ * In WSL mode the staging dir lives in the distro beside the account folders
+ * (see `accountsWsl.ts`); `configDir` is then its host path and `wslDir` the
+ * Linux path the sign-in pane runs under.
  */
 
 /** Where a pending mint's setup-token session keeps its isolated state. */
 const MINT_DIR_PREFIX = '.mint-'
+
+/**
+ * The WSL accounts root may be shared with another ADA on the real setup, so
+ * the sweep there only removes a staging dir no sign-in can still be using.
+ */
+const WSL_ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 
 const AUTO_CAPTURE_TOKEN_LENGTH = 80
 const AUTO_CAPTURE_BODY_LENGTH = AUTO_CAPTURE_TOKEN_LENGTH - CLAUDE_SETUP_TOKEN_PREFIX.length
@@ -50,6 +69,8 @@ interface PendingMintRecord extends PendingMint {
   captured: boolean
   /** Set once a token has been captured or pasted; blocks double completion. */
   done: boolean
+  /** WSL mode: the staging dir's Linux path inside the distro. */
+  wslDir?: string
 }
 
 const pending = new Map<string, PendingMintRecord>()
@@ -70,12 +91,12 @@ export function beginMint(label: string, replaceAccountId?: string): PendingMint
   }
   const nonce = crypto.randomBytes(6).toString('hex')
   const ptyId = `mint:${nonce}`
-  const configDir = path.join(accountsRoot(), `${MINT_DIR_PREFIX}${nonce}`)
-  fs.mkdirSync(configDir, { recursive: true, mode: 0o700 })
+  const { configDir, wslDir } = createStagingDir(nonce)
   const mint: PendingMintRecord = {
     ptyId,
     label: clean,
     configDir,
+    ...(wslDir ? { wslDir } : {}),
     ...(replaceAccountId ? { replaceAccountId } : {}),
     // Main-supplied, so nothing user-typed ever reaches the shell this way.
     command: 'claude setup-token',
@@ -85,6 +106,42 @@ export function beginMint(label: string, replaceAccountId?: string): PendingMint
   }
   pending.set(ptyId, mint)
   return publicMint(mint)
+}
+
+/** Make the staging dir for one sign-in: in the distro in WSL mode, else under userData. */
+function createStagingDir(nonce: string): { configDir: string; wslDir?: string } {
+  if (!wslAccountsWanted()) {
+    const configDir = path.join(accountsRoot(), `${MINT_DIR_PREFIX}${nonce}`)
+    fs.mkdirSync(configDir, { recursive: true, mode: 0o700 })
+    return { configDir }
+  }
+  const bridge = wslBridge()
+  if (bridge === null) {
+    throw new AccountError('The WSL home could not be found, so the sign-in cannot start.')
+  }
+  let wslDir: string
+  try {
+    wslDir = createWslStagingDir(bridge, nonce)
+  } catch {
+    throw new AccountError('The sign-in folder could not be created inside WSL.')
+  }
+  return { configDir: bridge.toHost(wslDir), wslDir }
+}
+
+/** Remove a pending mint's staging dir: through the distro when it lives there. */
+function removeStagingDir(mint: PendingMintRecord): void {
+  if (!mint.wslDir) {
+    fs.rmSync(mint.configDir, { recursive: true, force: true })
+    return
+  }
+  const bridge = wslBridge()
+  // No bridge: a startup sweep removes it once the distro answers and it is a day old.
+  if (bridge !== null) removeWslStagingDirs(bridge, [path.posix.basename(mint.wslDir)])
+}
+
+/** The staging dir's name, which is the same whichever side reads it. */
+function stagingName(mint: PendingMintRecord): string {
+  return mint.wslDir ? path.posix.basename(mint.wslDir) : path.basename(mint.configDir)
 }
 
 /** Does a PTY spawn's `mint` option match a pending mint main itself created? */
@@ -100,6 +157,17 @@ export function mintCommandFor(ptyId: string, configDir: string): string | null 
   const mint = pending.get(ptyId)
   if (!mint || mint.done || mint.configDir !== configDir) return null
   return mint.command
+}
+
+/**
+ * The `CLAUDE_CONFIG_DIR` a matching mint spawn runs under: the Linux path in
+ * WSL mode, else the staging dir itself. Null when the spawn matches nothing.
+ */
+export function mintEnvDirFor(ptyId: string, configDir: string): string | null {
+  if (mintCommandFor(ptyId, configDir) === null) return null
+  const mint = pending.get(ptyId)
+  if (!mint) return null
+  return mint.wslDir ?? mint.configDir
 }
 
 /**
@@ -132,7 +200,7 @@ export function completeMint(ptyId: string, token: string): ClaudeAccount {
         )
     if (mint.replaceAccountId) {
       try {
-        fs.rmSync(mint.configDir, { recursive: true, force: true })
+        removeStagingDir(mint)
       } catch {
         // The credential is already replaced. A later orphan sweep can retry.
       }
@@ -150,18 +218,22 @@ export function cancelMint(ptyId: string): void {
   const mint = pending.get(ptyId)
   if (!mint) return
   pending.delete(ptyId)
-  fs.rmSync(mint.configDir, { recursive: true, force: true })
+  removeStagingDir(mint)
 }
 
 /** Delete staging dirs left behind by a crash or quit mid-mint. Startup only. */
 export function sweepOrphanedMintDirs(): void {
+  if (wslAccountsWanted()) {
+    sweepOrphanedWslMintDirs()
+    return
+  }
   let entries: string[]
   try {
     entries = fs.readdirSync(accountsRoot())
   } catch {
     return
   }
-  const live = new Set([...pending.values()].map((mint) => path.basename(mint.configDir)))
+  const live = new Set([...pending.values()].map(stagingName))
   for (const entry of entries) {
     if (!entry.startsWith(MINT_DIR_PREFIX) || live.has(entry)) continue
     try {
@@ -169,6 +241,38 @@ export function sweepOrphanedMintDirs(): void {
     } catch {
       // A stubborn dir is harmless; the next sweep retries.
     }
+  }
+}
+
+/**
+ * The WSL-mode sweep: only the distro's accounts root (the userData one is
+ * left alone), and only staging dirs older than a day, because another ADA
+ * instance on the real setup may be signing in there right now.
+ */
+function sweepOrphanedWslMintDirs(): void {
+  const bridge = wslBridge()
+  if (bridge === null) return
+  const root = wslAccountsRoot(bridge)
+  if (root === null) return
+  const live = new Set([...pending.values()].map(stagingName))
+  const orphans = wslRootNames(bridge).filter(
+    (name) =>
+      name.startsWith(MINT_DIR_PREFIX) && !live.has(name) && isStale(bridge, root, name)
+  )
+  try {
+    removeWslStagingDirs(bridge, orphans)
+  } catch {
+    // A stubborn dir is harmless; the next sweep retries.
+  }
+}
+
+function isStale(bridge: WslBridge, root: string, name: string): boolean {
+  try {
+    const modifiedAt = fs.statSync(bridge.toHost(path.posix.join(root, name))).mtimeMs
+    return Date.now() - modifiedAt > WSL_ORPHAN_AGE_MS
+  } catch {
+    // Unreadable: leave it for a later sweep.
+    return false
   }
 }
 
