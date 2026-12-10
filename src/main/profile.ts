@@ -157,6 +157,8 @@ interface ParsedPath {
   /** '' for POSIX, `c:` for a drive, `server\share` for UNC — compared exactly. */
   root: string
   segments: string[]
+  /** A drive reached through the WSL automount (`/mnt/c/…`), where drvfs resolves 8.3 names. */
+  mounted?: boolean
 }
 
 export interface PathCompareOptions {
@@ -248,7 +250,8 @@ function mountedDrive(segments: string[], mount: string): ParsedPath | null {
   return {
     form: 'drive',
     root: `${letter.toLowerCase()}:`,
-    segments: normalizeSegments(rest, /\//, windowsSegment)
+    segments: normalizeSegments(rest, /\//, windowsSegment),
+    mounted: true
   }
 }
 
@@ -572,11 +575,18 @@ function hostSpelling(target: string): string {
   return target
 }
 
+// A Windows share spelling. On POSIX `//x/y` with no backslash is the plain
+// path `/x/y`, so only a leading pair of separators with a backslash counts.
+function isShareForm(value: string): boolean {
+  return /^[\\/]{2}/.test(value) && value.includes('\\')
+}
+
 // A POSIX-form root on Windows is the WSL Linux spelling: it has no host realpath.
-// On POSIX a drive or share root (a test's Windows-form home) has none either.
+// On POSIX a drive or share root (a test's Windows-form home) has none either;
+// any other root opens, backslash or not, so its symlinks are still followed.
 function rootHostOpenable(root: string): boolean {
   if (process.platform === 'win32') return !(root.startsWith('/') && !root.startsWith('//'))
-  return !DRIVE_RE.test(root) && !root.includes('\\')
+  return !DRIVE_RE.test(root) && !isShareForm(root)
 }
 
 function lstatOrNull(target: string): fs.Stats | null {
@@ -639,27 +649,80 @@ function cachedRealRoots(): string[] {
   return cache.realRoots
 }
 
-// Where a WSL share keeps its homes: `\home\<user>\<entry>` and `\root\<entry>`.
+function isWslShare(target: ParsedPath): boolean {
+  return target.form === 'unc' && target.root.startsWith('wsl.localhost\\')
+}
+
+// `\mnt\<letter>\users\<user>\…` in a WSL share: a Windows home through the automount.
+function inShareWindowsHome(segments: string[]): boolean {
+  return (
+    segments[0] === 'mnt' &&
+    /^[a-z]$/.test(segments[1] ?? '') &&
+    segments[2] === 'users' &&
+    segments.length > 3
+  )
+}
+
+// Where a WSL share keeps its homes: `\home\<user>\<entry>`, `\root\<entry>`, and
+// the Windows homes through the automount, `\mnt\<letter>\users\<user>\<entry>`.
 function shareHomeEntryIndex(segments: string[]): number | null {
   if (segments[0] === 'home' && segments.length > 1) return 2
   if (segments[0] === 'root') return 1
+  if (inShareWindowsHome(segments)) return 4
   return null
 }
 
 /**
  * A real-setup entry in any home of any distro, by shape: `\\wsl.localhost\<any>\
- * home\<any>\<entry>` (or `\\wsl$\…`, or under `\root\`) and anything beneath.
- * It holds whether or not the WSL home was found — "Default distro" never finds
- * it, WSL mode off never looks — and also covers every other user and distro.
+ * home\<any>\<entry>` (or `\\wsl$\…`, or under `\root\`, or a Windows home at
+ * `\mnt\<letter>\users\<any>\`) and anything beneath. It holds whether or not
+ * the WSL home was found — "Default distro" never finds it, WSL mode off never
+ * looks — and also covers every other user and distro.
  */
-function inWslShareHome(target: ParsedPath): boolean {
-  if (target.form !== 'unc' || !target.root.startsWith('wsl.localhost\\')) return false
-  const entryIndex = shareHomeEntryIndex(target.segments)
-  if (entryIndex === null) return false
+// Whether a real-setup entry starts at `segments[entryIndex]` (Windows segment rules).
+function refusedEntryAt(segments: string[], entryIndex: number): boolean {
   return REFUSED_HOME_ENTRIES.some((entry) =>
     normalizeSegments(entry, /[\\/]/, windowsSegment).every(
-      (segment, offset) => target.segments[entryIndex + offset] === segment
+      (segment, offset) => segments[entryIndex + offset] === segment
     )
+  )
+}
+
+function inWslShareHome(target: ParsedPath): boolean {
+  if (!isWslShare(target)) return false
+  const entryIndex = shareHomeEntryIndex(target.segments)
+  if (entryIndex === null) return false
+  return refusedEntryAt(target.segments, entryIndex)
+}
+
+// Where the user segment of a Windows home sits as WSL reaches it — `<mount>/
+// <letter>/users/<here>/`, or `\mnt\<letter>\users\<here>\` in a share — or
+// null when `target` is not inside one.
+function windowsHomeUserIndex(target: ParsedPath): number | null {
+  if (target.mounted) return target.segments[0] === 'users' && target.segments.length > 1 ? 1 : null
+  if (isWslShare(target) && inShareWindowsHome(target.segments)) return 3
+  return null
+}
+
+const SHORT_NAME_RE = /~\d+/
+
+/**
+ * An 8.3 short name in a Windows home reached through WSL: `CLAUDE~1` or
+ * `CLAUDE~1.JSO` directly under the home, or a real-setup entry (long or short)
+ * under a short-named user folder (`SOMEUS~1\.claude`). drvfs resolves short
+ * names and Linux realpath keeps the short spelling, so neither can be matched
+ * to the long-named refused roots: they are refused by shape, the fail-safe in
+ * place of an inode comparison. `SOMEUS~1\proj` stays allowed.
+ */
+function shortNameInWindowsHome(target: ParsedPath): boolean {
+  const userIndex = windowsHomeUserIndex(target)
+  if (userIndex === null) return false
+  const child = target.segments[userIndex + 1]
+  if (child === undefined) return false
+  if (SHORT_NAME_RE.test(child)) return true
+  return (
+    SHORT_NAME_RE.test(target.segments[userIndex]) &&
+    refusedEntryAt(target.segments, userIndex + 1)
   )
 }
 
@@ -668,14 +731,17 @@ function refusedFor(
   roots: readonly string[],
   options: PathCompareOptions
 ): boolean {
-  return pathRefused(target, roots, options) || inWslShareHome(parsePath(target, options))
+  if (pathRefused(target, roots, options)) return true
+  const parsed = parsePath(target, options)
+  return inWslShareHome(parsed) || shortNameInWindowsHome(parsed)
 }
 
 /**
  * Whether ADA may write `target` under this profile. Always true for the default
  * profile and with the real setup on; an isolated profile is refused any refused
  * root or anything beneath one, however it is spelled, including through a
- * symlink that points there, and any real-setup entry in a WSL share's homes.
+ * symlink that points there, any real-setup entry in a WSL share's homes, and
+ * an 8.3 short-name spelling of a Windows home's entries reached through WSL.
  *
  * Once the literal check has passed, an error while chasing realpaths allows the
  * write on purpose: a link that cannot be read cannot be followed anywhere.

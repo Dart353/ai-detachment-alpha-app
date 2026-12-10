@@ -527,6 +527,20 @@ describe('mayWrite through a path with a backslash in a name', () => {
     expect(mayWrite(path.join(tmp, 'a\\b', 'rules', 'x.md'))).toBe(false)
     expect(mayWrite(path.join(oddDir, 'own.json'))).toBe(true)
   })
+
+  // Only a drive or share root has no realpath on POSIX; a home with a
+  // backslash in it still has its linked entries followed to where they live.
+  onPosix('follows a refused root that is a symlink in a home named so', () => {
+    const oddHome = path.join(tmp, 'odd\\home')
+    const elsewhere = path.join(tmp, 'dotfiles-claude')
+    fs.mkdirSync(oddHome, { recursive: true })
+    fs.mkdirSync(elsewhere, { recursive: true })
+    fs.symlinkSync(elsewhere, path.join(oddHome, '.claude'), 'dir')
+    devIn(oddHome, userData)
+
+    expect(mayWrite(path.join(elsewhere, 'settings.json'))).toBe(false)
+    expect(mayWrite(path.join(oddHome, '.ada-dev', 'ada-hooks.jsonl'))).toBe(true)
+  })
 })
 
 /**
@@ -541,13 +555,13 @@ describe('the refused roots a real launch builds', () => {
   const wslExe = vi.mocked(execFileSync)
   const shareHome = '\\\\wsl.localhost\\Ubuntu\\home\\me'
 
-  function launchAs(wslMount: string | null): void {
+  function launchAs(wslMount: string | null | undefined): void {
     setProfileForTests({
       spec: DEV,
       realSetup: false,
       userDataDir: userData,
       appData: tmp,
-      wslMount
+      ...(wslMount === undefined ? {} : { wslMount })
     })
   }
 
@@ -609,19 +623,90 @@ describe('the refused roots a real launch builds', () => {
       'c/Users/Me/.claude./x',
       'c/Users/Me/.claude /x',
       'c/Users/Me/.claude.json::$DATA',
-      'C/Users/Me/.agents/x'
+      'C/Users/Me/.agents/x',
+      'c/Users/Me/CLAUDE~1/rules/x.md',
+      'c/Users/Me/CLAUDE~1.JSO',
+      'c/users/someone/claude~1/x',
+      'c/Users/SOMEUS~1/.claude/x',
+      'c/Users/someus~1/.CLAUDE.JSON',
+      'c/Users/SOMEUS~1/.codex.',
+      'c/Users/SOMEUS~1/CLAUDE~1/x'
     ])('reads <mount>/%s with the Windows rules and refuses it', (tail) => {
       launchAs(mount)
       expect(mayWrite(`${mount}/${tail}`)).toBe(false)
     })
 
-    it.each(['c/Users/Me/proj/.claude/x', 'c/Users/Me/.ada-dev/x', 'd/Users/Me/.claude/x'])(
+    it.each([
+      'c/Users/Me/proj/.claude/x',
+      'c/Users/Me/.ada-dev/x',
+      'd/Users/Me/.claude/x',
+      'c/Users/Me/proj/FOO~1/x',
+      'c/Users/SOMEUS~1/proj/x',
+      'c/Users/SOMEUS~1/.ada-dev/x',
+      'c/Users/SOMEUS~1'
+    ])(
       'allows <mount>/%s',
       (tail) => {
         launchAs(mount)
         expect(mayWrite(`${mount}/${tail}`)).toBe(true)
       }
     )
+
+    describe('detected without an injected mount', () => {
+      const linuxDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+      // A drive letter no machine mounts: nothing under the real /mnt/c is read.
+      const absentDriveHome = '/mnt/q/Users/Me'
+
+      function launchDetected(kernel: string, distro: string | undefined): void {
+        Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+        vi.spyOn(os, 'release').mockReturnValue(kernel)
+        vi.stubEnv('WSL_DISTRO_NAME', distro)
+        setProfileForTests({
+          spec: DEV,
+          realSetup: false,
+          userDataDir: userData,
+          appData: tmp,
+          home: absentDriveHome
+        })
+      }
+
+      afterEach(() => {
+        if (linuxDescriptor) Object.defineProperty(process, 'platform', linuxDescriptor)
+        vi.restoreAllMocks()
+      })
+
+      it.each([
+        ['6.1.0-generic', 'Ubuntu'],
+        ['5.15.153.1-microsoft-standard-WSL2', undefined]
+      ])('reads /mnt with the Windows rules on kernel %s, distro %s', (kernel, distro) => {
+        launchDetected(kernel, distro)
+        expect(mayWrite(`${absentDriveHome}/.claude/x`)).toBe(false)
+        expect(mayWrite('/mnt/q/users/me/.CLAUDE/x')).toBe(false)
+        expect(mayWrite('/mnt/q/Users/Me/CLAUDE~1/x')).toBe(false)
+      })
+
+      it('keeps plain Linux rules outside WSL', () => {
+        launchDetected('6.1.0-generic', undefined)
+        expect(mayWrite(`${absentDriveHome}/.claude/x`)).toBe(false)
+        expect(mayWrite('/mnt/q/users/me/.CLAUDE/x')).toBe(true)
+        expect(mayWrite('/mnt/q/Users/Me/CLAUDE~1/x')).toBe(true)
+      })
+
+      it('scans the Windows homes under /mnt/c/Users', () => {
+        Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+        vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+        vi.stubEnv('USERPROFILE', undefined)
+        // Stubbed, so the real /mnt/c/Users is never listed.
+        const listing = vi
+          .spyOn(fs, 'readdirSync')
+          .mockImplementation((() => ['Someone']) as unknown as typeof fs.readdirSync)
+        launchAs(undefined)
+        expect(refusedRoots()).toEqual(
+          expect.arrayContaining(entriesOf('/mnt/c/Users/Someone', '/'))
+        )
+        expect(listing).toHaveBeenCalledWith('/mnt/c/Users')
+      })
+    })
 
     it('keeps the Windows rules to the automount root', () => {
       const roots = entriesOf('/mnt/c/Users/Me', '/')
@@ -664,6 +749,9 @@ describe('the refused roots a real launch builds', () => {
       expect(wslExe).toHaveBeenCalledTimes(2)
       expect(mayWrite('/home/me/.claude/settings.json')).toBe(false)
       expect(mayWrite('\\\\wsl$\\Ubuntu\\home\\me\\.codex\\auth.json')).toBe(false)
+      // Another distro reaches the same Windows home through its own share.
+      expect(mayWrite('\\\\wsl.localhost\\Debian\\mnt\\c\\Users\\Me\\.claude\\x')).toBe(false)
+      expect(mayWrite('\\\\wsl$\\Debian\\mnt\\c\\Users\\Me\\.claude.json')).toBe(false)
       expect(adaHome()).toBe(path.join(shareHome, '.ada-dev'))
     })
 
@@ -683,7 +771,14 @@ describe('the refused roots a real launch builds', () => {
       '//wsl.localhost/Ubuntu/home/me',
       '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\me',
       '\\\\wsl.localhost\\Ubuntu\\root',
-      '\\\\WSL$\\Ubuntu\\ROOT'
+      '\\\\WSL$\\Ubuntu\\ROOT',
+      // The Windows homes, as the share reaches them through the automount.
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Me',
+      '\\\\wsl$\\Ubuntu\\mnt\\c\\Users\\Me',
+      '\\\\wsl.localhost\\Debian\\mnt\\c\\Users\\Me',
+      '\\\\WSL.LOCALHOST\\Arch\\MNT\\D\\users\\SOMEONE',
+      '//wsl.localhost/Ubuntu/mnt/c/Users/Me',
+      '\\\\?\\UNC\\wsl$\\Ubuntu\\mnt\\c\\Users\\Me'
     ]
     const refusedTargets = shapes.flatMap((home) =>
       REFUSED_HOME_ENTRIES.flatMap((entry) => [`${home}\\${entry}`, `${home}\\${entry}\\x\\y`])
@@ -694,12 +789,23 @@ describe('the refused roots a real launch builds', () => {
       '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claudeX',
       '\\\\wsl.localhost\\Ubuntu\\srv\\.claude\\x',
       '\\\\wsl.localhost\\Ubuntu\\home\\.claude',
-      '\\\\server\\share\\home\\me\\.claude'
+      '\\\\server\\share\\home\\me\\.claude',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Me\\proj\\.claude\\x',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Me\\proj\\FOO~1\\x',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\.claude',
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\cd\\Users\\Me\\.claude'
     ]
 
     function expectRefusedByShape(): void {
       for (const target of refusedTargets) expect(mayWrite(target), target).toBe(false)
       expect(mayWrite('\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude.\\x')).toBe(false)
+      // 8.3 short names of the Windows home's entries.
+      expect(mayWrite('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Me\\CLAUDE~1\\x')).toBe(false)
+      expect(mayWrite('\\\\wsl$\\Debian\\mnt\\c\\Users\\Me\\CLAUDE~1.JSO')).toBe(false)
+      // …and of a short-named user folder.
+      expect(mayWrite('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\SOMEUS~1\\.claude\\x')).toBe(false)
+      expect(mayWrite('\\\\wsl$\\Debian\\mnt\\c\\Users\\SOMEUS~1\\CLAUDE~1\\x')).toBe(false)
+      expect(mayWrite('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\SOMEUS~1\\proj\\x')).toBe(true)
       for (const target of allowedTargets) expect(mayWrite(target), target).toBe(true)
     }
 
