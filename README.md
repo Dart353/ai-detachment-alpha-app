@@ -208,7 +208,9 @@ you work in:
 - It creates a missing workbench rule but never updates one, even with
   **Use my real setup** on. For a workspace inside a folder it may not write,
   it skips the workbench page, the `.workbench/` folder and the git exclude
-  lines.
+  lines. On a Windows build a workspace directly at `/home/<name>` in a WSL
+  distro looks like a user home to the guard, so it skips the workbench rule
+  there.
 - It refuses the installed ADA's relay, so it never shows up on your phone
   beside the real desktop. On Linux inside WSL the check also reads the
   Windows install's settings under `/mnt/c/Users`.

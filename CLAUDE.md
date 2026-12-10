@@ -35,7 +35,7 @@ this app ports with their reasoning comments and neutral vocabulary.
 | Module | Owns |
 | --- | --- |
 | `index.ts` | app lifecycle, the userData profile switch (the profile itself is resolved by `profile.ts`), the window, navigation/popup guards |
-| `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every write ADA makes on its own outside userData asks it (the explorer's rename, create, move and trash are the user's, like a terminal command, and do not) |
+| `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every write ADA makes on its own outside userData asks it (the explorer's rename, create, move and trash are the user's, like a terminal command, and do not). Two of ADA's own writes skip it and are safe by other means: phone attachments go to a per-profile temp folder, and the login item is blocked for test profiles |
 | `store.ts` | the JSON files under userData (state, settings, archive, recents, layouts) |
 | `ptyManager.ts` | node-pty processes, flow control, the prompt-ready gate, clean child env |
 | `sessionWatcher.ts` | claims a Claude transcript per pane and reports what it says |
