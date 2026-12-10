@@ -20,6 +20,7 @@ import type {
   WorkbenchTask
 } from '../shared/types'
 import { toHost } from './platform'
+import { mayWrite, profile } from './profile'
 
 /**
  * The workbench on disk: setting a workspace up for one, and watching the
@@ -69,6 +70,16 @@ function readText(file: string): string | null {
     return fs.readFileSync(file, 'utf8')
   } catch {
     return null
+  }
+}
+
+/** True only when nothing at all is at the path: an unreadable file or a folder is still something. */
+function nothingAt(target: string): boolean {
+  try {
+    fs.lstatSync(target)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
   }
 }
 
@@ -140,6 +151,9 @@ function ensureExcluded(hostRoot: string): void {
   const repo = findRepo(hostRoot)
   if (!repo) return
   const file = path.join(repo.infoDir, 'exclude')
+  // A repository inside a folder this profile may not write (a `~/.claude`
+  // kept in git) keeps its exclude file as it is.
+  if (!mayWrite(file)) return
   const existing = readText(file) ?? ''
   const lines = new Set(existing.split(/\r?\n/))
   const missing = excludePatterns(repo.prefix).filter((pattern) => !lines.has(pattern))
@@ -155,16 +169,32 @@ function ensureExcluded(hostRoot: string): void {
 /** What a workspace folder has of the workbench, without changing anything. */
 export function workbenchState(rootDir: string): WorkbenchSetupState {
   const hostRoot = toHost(rootDir)
-  return {
+  const state: WorkbenchSetupState = {
     rules: rulesStateOf(readText(path.join(hostRoot, WORKBENCH_RULES_FILE))),
     page: isFile(path.join(hostRoot, WORKBENCH_FILE)),
     excluded: excludedState(hostRoot)
   }
+  return profile().isolated ? { ...state, rulesLocked: true } : state
 }
 
 export interface SetupOptions {
   /** Overwrite a rule file that was edited by hand. Off unless the user chose it. */
   replaceModifiedRules?: boolean
+}
+
+/**
+ * Whether setup writes the rule file. An isolated test profile only creates a
+ * missing one, and never where it may not write (a workspace that is the home
+ * folder would put it under `~/.claude`): it never updates or replaces one,
+ * because two builds with different rules would rewrite each other's on every open.
+ */
+function shouldWriteRules(
+  rulesFile: string,
+  rules: WorkbenchRulesState,
+  options: SetupOptions
+): boolean {
+  if (profile().isolated) return rules === 'missing' && nothingAt(rulesFile) && mayWrite(rulesFile)
+  return rules !== 'current' && (rules !== 'modified' || options.replaceModifiedRules === true)
 }
 
 /**
@@ -185,20 +215,26 @@ export function setupWorkbench(rootDir: string, options: SetupOptions = {}): Wor
 
     const rulesFile = path.join(hostRoot, WORKBENCH_RULES_FILE)
     const rules = rulesStateOf(readText(rulesFile))
-    if (rules !== 'current' && (rules !== 'modified' || options.replaceModifiedRules)) {
+    if (shouldWriteRules(rulesFile, rules, options)) {
       fs.mkdirSync(path.dirname(rulesFile), { recursive: true })
       fs.writeFileSync(rulesFile, rulesFileText())
     }
 
+    // An isolated test profile leaves a workspace inside a folder it may not
+    // write (one under `~/.claude`) without a page or captures folder;
+    // `mayWrite` is always true otherwise.
     const page = path.join(hostRoot, WORKBENCH_FILE)
-    // 'wx' fails when the file exists: an agent's page is never replaced.
-    try {
-      fs.writeFileSync(page, WORKBENCH_EMPTY_PAGE, { flag: 'wx' })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    if (mayWrite(page)) {
+      // 'wx' fails when the file exists: an agent's page is never replaced.
+      try {
+        fs.writeFileSync(page, WORKBENCH_EMPTY_PAGE, { flag: 'wx' })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      }
     }
 
-    fs.mkdirSync(path.join(hostRoot, WORKBENCH_CAPTURES_DIR), { recursive: true })
+    const captures = path.join(hostRoot, WORKBENCH_CAPTURES_DIR)
+    if (mayWrite(captures)) fs.mkdirSync(captures, { recursive: true })
     return { ok: true, state: workbenchState(rootDir) }
   } catch (error) {
     return { ok: false, error: (error as Error).message }

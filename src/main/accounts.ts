@@ -7,6 +7,7 @@ import {
   type ClaudeAccountBackend
 } from '../shared/types'
 import { claudeDir } from './platform'
+import { mayWrite } from './profile'
 
 /**
  * Multiple Claude logins in one app.
@@ -604,6 +605,10 @@ export function ensureSharedUserPieces(
         // Leave the existing piece in place rather than half-move it.
       }
     } else if (!isDir && name === 'settings.json') {
+      // A test profile keeps the diverged copy in the account folder exactly as
+      // it is; it heals on the first launch that may write the shared source
+      // (the default profile, or "Use my real setup").
+      if (!mayWrite(source)) continue
       // Heal: propagate the diverged settings back into the shared source,
       // then relink. Invalid JSON is quarantined instead of propagated.
       try {

@@ -12,16 +12,27 @@ export function initialUpdateStatus(): UpdateStatus {
 }
 
 /**
- * Why this build cannot update itself, or null when it can. A dev run has no
- * installer to replace, and on Linux only the AppImage knows how to swap itself
- * out — a `dir` build (or a distro package) has to be updated the way it was
- * installed. Saying so is kinder than letting the check fail with a stack trace.
+ * Why a test profile never checks, downloads or installs an update: what it
+ * would fetch is a main release, and installing it would replace the installed
+ * ADA rather than this test copy.
+ */
+export const TEST_PROFILE_UPDATE_REASON =
+  'A test profile never updates itself: the update would install over your installed ADA.'
+
+/**
+ * Why this build cannot update itself, or null when it can. A test profile is
+ * refused first, on every platform (see `TEST_PROFILE_UPDATE_REASON`). A dev run
+ * has no installer to replace, and on Linux only the AppImage knows how to swap
+ * itself out — a `dir` build (or a distro package) has to be updated the way it
+ * was installed. Saying so is kinder than letting the check fail with a stack trace.
  */
 export function unsupportedReason(env: {
   packaged: boolean
   platform: NodeJS.Platform
   appImage: string | undefined
+  testProfile?: boolean
 }): string | null {
+  if (env.testProfile) return TEST_PROFILE_UPDATE_REASON
   if (!env.packaged) return 'Updates are only available in an installed build.'
   if (env.platform === 'linux' && !env.appImage) {
     return 'Updates are only available in the AppImage build on Linux.'

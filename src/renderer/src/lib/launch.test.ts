@@ -65,6 +65,37 @@ describe('buildLaunchCommand — claude', () => {
   })
 })
 
+describe('buildLaunchCommand — a test profile settings file', () => {
+  const SETTINGS = '/home/me/.ada-dev/claude-settings.json'
+
+  it('appends --settings last, quoted, after model and effort', () => {
+    expect(buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile: SETTINGS })).toBe(
+      `claude --settings '${SETTINGS}'`
+    )
+    const full = pane('claude', { sessionId: SESSION_ID, planMode: true, model: 'sonnet', effort: 'max' })
+    expect(buildLaunchCommand(full, { hasTranscript: true, settingsFile: SETTINGS })).toBe(
+      `claude --resume ${SESSION_ID} --permission-mode plan --model sonnet --effort max --settings '${SETTINGS}'`
+    )
+  })
+
+  it('quotes a path with a space and a single quote', () => {
+    expect(
+      buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile: "/home/me/it's here/s.json" })
+    ).toBe(`claude --settings '/home/me/it'\\''s here/s.json'`)
+  })
+
+  it('leaves the command alone for an empty path', () => {
+    expect(buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile: '' })).toBe('claude')
+  })
+
+  it('is ignored by ssh and terminal panes', () => {
+    expect(
+      buildLaunchCommand(pane('ssh', { sshHost: 'build-box' }), { hasTranscript: false, settingsFile: SETTINGS })
+    ).toBe('ssh build-box')
+    expect(buildLaunchCommand(pane('terminal'), { hasTranscript: false, settingsFile: SETTINGS })).toBeUndefined()
+  })
+})
+
 describe('buildLaunchCommand — ssh', () => {
   it('opens a shell on the configured host', () => {
     expect(buildLaunchCommand(pane('ssh', { sshHost: 'build-box' }), { hasTranscript: false })).toBe(

@@ -21,6 +21,20 @@
   -webkit-app-region: no-drag;
 }
 
+/* A test profile's name beside the logo, so this copy is never mistaken for the
+   installed app. Plain text in the drag region: it opts out of nothing. */
+.ada-titlebar-profile {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--ada-warn);
+  border-radius: var(--ada-radius-chip);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ada-warn);
+  pointer-events: none;
+  user-select: none;
+}
+
 .ada-titlebar-spacer {
   flex: 1;
 }

@@ -204,6 +204,16 @@ const RULES_LABEL: Record<WorkbenchRulesState, string> = {
 }
 
 /**
+ * A rule this build may not touch (another build's, kept as it is) says so
+ * instead of offering a change it would refuse.
+ */
+function rulesMeta(state: WorkbenchSetupState): string {
+  const changeable = state.rules === 'outdated' || state.rules === 'modified'
+  if (state.rulesLocked && changeable) return 'Rule from another build (left as it is)'
+  return RULES_LABEL[state.rules]
+}
+
+/**
  * The workbench: whether new folders get one without asking, and where each
  * open workspace stands, with the one action that would move it forward.
  */
@@ -260,18 +270,18 @@ function WorkbenchCard(): JSX.Element {
               <div key={workspace.id} className="ada-set-item">
                 <span className="ada-set-item-name">{workspace.name}</span>
                 <span className="ada-set-card-spacer" />
-                <span className="ada-set-item-meta">{state ? RULES_LABEL[state.rules] : '…'}</span>
+                <span className="ada-set-item-meta">{state ? rulesMeta(state) : '…'}</span>
                 {state?.rules === 'missing' && (
                   <Button size="sm" variant="ghost" onClick={() => askWorkbenchSetup(workspace.id)}>
                     Set up…
                   </Button>
                 )}
-                {state?.rules === 'outdated' && (
+                {state?.rules === 'outdated' && !state.rulesLocked && (
                   <Button size="sm" variant="ghost" onClick={() => update(workspace.rootDir)}>
                     Update rule
                   </Button>
                 )}
-                {state?.rules === 'modified' && (
+                {state?.rules === 'modified' && !state.rulesLocked && (
                   <Button size="sm" variant="ghost" onClick={() => askWorkbenchSetup(workspace.id)}>
                     Review…
                   </Button>

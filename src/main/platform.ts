@@ -155,6 +155,13 @@ export function homeDir(): string {
   return uncHome || os.homedir()
 }
 
+/** The WSL Linux home as a share path, or null when WSL mode is off or the home could not be found. */
+export function wslHomeDir(): string | null {
+  if (!isWsl()) return null
+  resolve()
+  return uncHome || null
+}
+
 /** Installed WSL distributions, for the shell-profile picker. Empty off Windows. */
 export function listDistros(): string[] {
   if (process.platform !== 'win32') return []

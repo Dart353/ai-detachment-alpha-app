@@ -17,8 +17,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -1149,8 +1149,10 @@ function buildSteps(cdp, dirs) {
           )
           if (!typed) throw new StepError('the attached picture was never typed into the pane', relay.outputs.slice(-5))
           // The echo wraps at the pane's width, so the file is found where main
-          // saves it rather than read back off the screen.
-          const attachDir = path.join(tmpdir(), 'ada-attachments')
+          // saves it rather than read back off the screen. A test profile keeps
+          // its pictures in a folder named after itself.
+          const { name: profileName } = await cdp.evaluate('return window.api.getProfile()')
+          const attachDir = path.join(tmpdir(), `ada-attachments-${profileName}`)
           const savedName = (await readdir(attachDir)).filter((name) => name.endsWith('-smoke-dot.png')).sort().at(-1)
           const saved = savedName ? await readFile(path.join(attachDir, savedName)).catch(() => null) : null
           if (!saved || !saved.equals(PNG_1X1)) {
@@ -1386,6 +1388,52 @@ function buildSteps(cdp, dirs) {
         }
       }
     ],
+    [
+      'the smoke profile is isolated and leaves ~/.claude alone',
+      async () => {
+        const userData = path.resolve(dirs.userDataDir)
+        const inUserData = (file) =>
+          typeof file === 'string' && path.resolve(file).startsWith(userData + path.sep)
+
+        const info = await cdp.evaluate('return window.api.getProfile()')
+        if (info.test !== true || info.isolated !== true || info.realSetup !== false) {
+          throw new StepError('the smoke profile is not an isolated test profile', info)
+        }
+        if (!inUserData(info.signalFile) || !inUserData(info.adaHome)) {
+          throw new StepError('the smoke profile keeps its ADA home outside its userData', info)
+        }
+
+        // Install hooks writes the profile's own settings file, never ~/.claude's.
+        const installed = await cdp.evaluate('return window.api.installHooks()')
+        if (installed?.ok !== true) throw new StepError('Install hooks failed', installed)
+        const present = await cdp.evaluate('return window.api.hooksInstalled()')
+        if (present !== true) throw new StepError('the hooks do not read as installed', { present })
+        const { hooksFile } = await cdp.evaluate('return window.api.getProfile()')
+        if (!inUserData(hooksFile)) throw new StepError('the hooks went outside the userData', { hooksFile })
+        const hookSettings = await readFile(hooksFile, 'utf8').then(JSON.parse, () => null)
+        const missing = ['Stop', 'Notification', 'SubagentStop'].filter(
+          (event) => !JSON.stringify(hookSettings?.hooks?.[event] ?? null).includes('ada-hooks.jsonl')
+        )
+        if (missing.length > 0) {
+          throw new StepError('the profile\'s hooks file lacks events', { hooksFile, missing, hookSettings })
+        }
+
+        // Only reads: the real ~/.claude is compared with what it was before launch.
+        const before = dirs.realClaude
+        const after = await snapshotRealClaude()
+        if (before.settingsHash === null) {
+          if (after.settingsHash !== null) {
+            throw new StepError('the run created ~/.claude/settings.json', null)
+          }
+          console.log('  skipped: no ~/.claude/settings.json')
+        } else if (after.settingsHash !== before.settingsHash) {
+          throw new StepError('the run changed ~/.claude/settings.json', { before, after })
+        }
+        if (!before.signalFileExists && after.signalFileExists) {
+          throw new StepError('the run created ~/.claude/ada-hooks.jsonl', { before, after })
+        }
+      }
+    ],
     // LAST: it closes the app.
     [
       'closing the window saves the last change before it goes',
@@ -1529,6 +1577,23 @@ async function startFakeRelay() {
 
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
 
+const ignoreMissing = (error) => {
+  if (error.code === 'ENOENT') return null
+  throw error
+}
+
+/**
+ * What the real ~/.claude holds that a test profile must leave alone: the hash
+ * of settings.json (null when there is none) and whether a hook signal file
+ * exists. Read-only, so the smoke run can check it without touching it.
+ */
+async function snapshotRealClaude() {
+  const claudeDir = path.join(homedir(), '.claude')
+  const settings = await readFile(path.join(claudeDir, 'settings.json')).catch(ignoreMissing)
+  const signal = await access(path.join(claudeDir, 'ada-hooks.jsonl')).then(() => true, ignoreMissing)
+  return { settingsHash: settings === null ? null : sha256(settings), signalFileExists: signal === true }
+}
+
 function isViewerKeys(keys) {
   return Array.isArray(keys) && keys.length > 0 && keys.every((key) => /^[0-9a-f]{64}$/.test(key))
 }
@@ -1612,6 +1677,8 @@ async function main() {
     '---\nname: smoke-skill\ndescription: >\n  Folded over\n  two lines.\n---\n\nbody\n'
   )
 
+  // Before launch, so the isolation step compares against what was there untouched.
+  const realClaude = await snapshotRealClaude()
   const { child, output } = launchApp(userDataDir)
   let cdp = null
   let currentStep = 'launch'
@@ -1622,7 +1689,7 @@ async function main() {
     cdp = await connect(target)
 
     const scratch = {}
-    const steps = buildSteps(cdp, { projectA, projectB, userDataDir, app: child })
+    const steps = buildSteps(cdp, { projectA, projectB, userDataDir, app: child, realClaude })
     for (const [index, [label, run]] of steps.entries()) {
       currentStep = `${index + 1}. ${label}`
       await run(scratch)

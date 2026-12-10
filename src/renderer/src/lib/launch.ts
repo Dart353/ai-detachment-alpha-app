@@ -9,7 +9,9 @@
  * come from outside the app — the session id read off a transcript and the ssh
  * host read from ~/.ssh/config — must look like what they claim to be before
  * they are woven in. A value that does not is left out rather than quoted: a
- * resume flag is optional, and a host that cannot be trusted is no launch.
+ * resume flag is optional, and a host that cannot be trusted is no launch. The
+ * one path woven in — a test profile's settings file — is always quoted, since
+ * any folder name is a legal one.
  */
 import { EFFORTS, MODEL_RE } from '../../../shared/relayProtocol'
 import type { Pane } from '../../../shared/types'
@@ -25,6 +27,9 @@ export interface LaunchOpts {
   hasTranscript: boolean
   /** an explicit CLI location from Settings, for when the login shell can't find it */
   cliPath?: string
+  /** a settings file to layer on, in the pane shell's path form: a test profile's
+   *  own hooks, so its panes signal it without touching the real ~/.claude */
+  settingsFile?: string
 }
 
 export function buildLaunchCommand(pane: Pane, opts: LaunchOpts): string | undefined {
@@ -54,6 +59,7 @@ function claudeCommand(pane: Pane, opts: LaunchOpts): string {
   if (pane.effort && (EFFORTS as readonly string[]).includes(pane.effort)) {
     command += ` --effort ${pane.effort}`
   }
+  if (opts.settingsFile) command += ` --settings ${shellQuote(opts.settingsFile)}`
   return command
 }
 

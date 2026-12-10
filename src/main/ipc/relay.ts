@@ -10,7 +10,9 @@ import { probeModels } from '../cliPath'
 import { log } from '../log'
 import { paneTap } from '../paneTap'
 import { isWsl, toHost } from '../platform'
+import { labelledName, profile } from '../profile'
 import { RelayLink, isKey, mintKey, normalizeRelayUrl } from '../relay'
+import { INSTALLED_RELAY_ERROR, readInstalledRelays, relayVerdict } from '../relayGuard'
 import { loadRelayKeyCiphertext, loadSettings, saveRelayKeyCiphertext } from '../store'
 import type { IpcCtx } from './index'
 
@@ -41,6 +43,10 @@ const screenWaits = new Map<string, (reply: RelayScreenReply | null) => void>()
 let screenSeq = 0
 /** How long the renderer gets to serialise a screen before the raw tail goes instead. */
 const SCREEN_WAIT_MS = 1500
+/** Bumped by every `applyRelaySettings`, so an installed-relay check that outlived its call does nothing. */
+let applySeq = 0
+/** What the installed-relay check had to say for the link now open; folded into every status. */
+let relayNote: string | undefined
 
 /**
  * What the desktop's terminal shows for a pane, from the renderer, or null
@@ -74,10 +80,13 @@ const MIME_EXT: Record<string, string> = {
 /**
  * Where a phone's pictures land. Panes in WSL mode run inside the distro, so
  * the file goes into the distro's /tmp (written through the share path) and
- * the pane is handed the Linux path; elsewhere it is the OS temp folder.
+ * the pane is handed the Linux path; elsewhere it is the OS temp folder. A test
+ * profile keeps a folder of its own, so its sweep never touches the installed
+ * ADA's pictures.
  */
 function attachDir(): { stored: string; host: string } {
-  const stored = isWsl() ? '/tmp/ada-attachments' : path.join(app.getPath('temp'), 'ada-attachments')
+  const folder = profile().test ? `ada-attachments-${profile().name}` : 'ada-attachments'
+  const stored = isWsl() ? `/tmp/${folder}` : path.join(app.getPath('temp'), folder)
   return { stored, host: toHost(stored) }
 }
 
@@ -171,8 +180,13 @@ function writeKey(key: string): string {
   return key
 }
 
+/** The name this machine shows on the phone; a test profile's carries its profile name. */
+function machineName(settings: RelaySettings): string {
+  return settings.name.trim() || labelledName(os.hostname(), profile().name)
+}
+
 function feed(settings: RelaySettings): () => Feed {
-  const name = settings.name.trim() || os.hostname()
+  const name = machineName(settings)
   return () => ({ ...snapshot, host: { name, version: app.getVersion(), models } })
 }
 
@@ -180,15 +194,19 @@ function setStatus(ctx: IpcCtx, next: Omit<RelayStatus, 'keyPersisted' | 'phones
   // The phone list only changes when the relay says so; a link state change
   // keeps it, and a link going away empties it.
   const phones = next.phones ?? (next.state === 'connected' ? status.phones : [])
-  status = { ...next, phones, keyPersisted: keyPersisted() }
+  status = { ...next, ...(relayNote ? { note: relayNote } : {}), phones, keyPersisted: keyPersisted() }
   ctx.send(CH.relayChanged, status)
 }
 
 /**
  * Bring the link in line with the settings: drop it, and open it again if
- * Remote is on. A bad url lands in `status.error` for Settings to show.
+ * Remote is on. A bad url lands in `status.error` for Settings to show. An
+ * isolated test profile first checks the url against the installed ADA's
+ * relay and refuses to connect to it.
  */
 export function applyRelaySettings(ctx: IpcCtx, settings: RelaySettings): void {
+  const seq = ++applySeq
+  relayNote = undefined
   link?.close()
   link = null
   for (const off of watched.values()) off()
@@ -207,6 +225,33 @@ export function applyRelaySettings(ctx: IpcCtx, settings: RelaySettings): void {
     })
     return
   }
+  if (!profile().isolated) {
+    openLink(ctx, settings, url)
+    return
+  }
+  setStatus(ctx, { state: 'connecting', hostId: null, viewers: 0 })
+  void readInstalledRelays()
+    .then((installed) => {
+      if (seq !== applySeq) return
+      const verdict = relayVerdict(url, installed)
+      if (verdict.refuse) {
+        log.warn(`relay: ${url} is the installed ADA's relay, not connecting from a test profile`)
+        setStatus(ctx, { state: 'error', hostId: null, viewers: 0, error: INSTALLED_RELAY_ERROR })
+        return
+      }
+      relayNote = verdict.note
+      openLink(ctx, settings, url)
+    })
+    .catch((err: unknown) => {
+      // e.g. the key could not be saved: say so rather than sit at `connecting`.
+      log.warn(`relay: could not open the link: ${String(err)}`)
+      if (seq !== applySeq) return
+      setStatus(ctx, { state: 'error', hostId: null, viewers: 0, error: err instanceof Error ? err.message : String(err) })
+    })
+}
+
+/** Open the host link to `url`, a normalised relay address this profile may use. */
+function openLink(ctx: IpcCtx, settings: RelaySettings, url: string): void {
   const key = readKey()
   log.info(`relay: connecting to ${url}`)
   // The phone's New agent sheet lists this machine's model aliases; they are
@@ -220,7 +265,7 @@ export function applyRelaySettings(ctx: IpcCtx, settings: RelaySettings): void {
   link = new RelayLink({
     url,
     key,
-    name: settings.name.trim() || os.hostname(),
+    name: machineName(settings),
     version: app.getVersion(),
     feed: feed(settings),
     onChange: (event) => {

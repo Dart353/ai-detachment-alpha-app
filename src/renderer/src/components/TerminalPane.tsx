@@ -118,6 +118,20 @@ export interface TerminalPaneProps {
   onHeaderDragEnd?: () => void
 }
 
+/**
+ * What a Claude pane's `--settings` takes under this launch's profile, or null.
+ * A test profile layers its own hooks file on so its panes signal it, not the
+ * real ~/.claude; a failed lookup is treated as none so the pane still starts.
+ */
+async function profileSettingsArg(): Promise<string | null> {
+  try {
+    const info = await window.api.getProfile()
+    return info.claudeSettingsArg
+  } catch {
+    return null
+  }
+}
+
 /** Absolute on any host we run on: POSIX, drive-lettered Windows, or UNC. */
 function isAbsolutePath(value: string): boolean {
   return /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(value)
@@ -280,9 +294,13 @@ export function TerminalPane({
         current.kind === 'claude' && current.sessionId
           ? await window.api.transcriptExists(current.cwd, current.sessionId, current.accountId)
           : false
+      // Read fresh at every spawn: hooks may have been installed since the last one.
+      // The default profile has no settings file, so its command line is unchanged.
+      const settingsFile = current.kind === 'claude' ? await profileSettingsArg() : null
       const command = buildLaunchCommand(current, {
         hasTranscript,
-        ...(cliPathRef.current === undefined ? {} : { cliPath: cliPathRef.current })
+        ...(cliPathRef.current === undefined ? {} : { cliPath: cliPathRef.current }),
+        ...(settingsFile === null ? {} : { settingsFile })
       })
 
       const opts: SpawnOpts = { id: paneId, kind: current.kind, cols: term.cols, rows: term.rows }

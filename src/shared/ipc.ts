@@ -15,6 +15,7 @@ import type {
   PaneReg,
   PendingMint,
   PersistedState,
+  ProfileInfo,
   PtyDataEvent,
   PtyExitEvent,
   RecentWorkspace,
@@ -188,6 +189,10 @@ export const CH = {
   todoBoardGet: 'todo:boardGet',
   todoBoardSet: 'todo:boardSet',
   todoBoardChanged: 'todo:boardChanged',
+
+  // profile (which copy of ADA this launch is)
+  profileGet: 'profile:get',
+  profileSetRealSetup: 'profile:setRealSetup',
 
   // misc host services
   copyText: 'misc:copyText',
@@ -394,6 +399,12 @@ export interface Api {
   setTodoBoard(partial: Partial<TodoBoardState>): void
   onTodoBoard(cb: (state: TodoBoardState) => void): Unsubscribe
 
+  /* === profile === */
+  /** Which copy of ADA this is and where it writes, for Settings to show. */
+  getProfile(): Promise<ProfileInfo>
+  /** Save "Use my real setup" for the next launch; the default profile ignores it. */
+  setUseRealSetup(on: boolean): Promise<ProfileInfo>
+
   /* === misc host services === */
   copyText(text: string): void
   revealPath(path: string): Promise<void>
@@ -522,6 +533,8 @@ const API_KEY_RECORD: Record<keyof Api, true> = {
   getTodoBoard: true,
   setTodoBoard: true,
   onTodoBoard: true,
+  getProfile: true,
+  setUseRealSetup: true,
   copyText: true,
   revealPath: true,
   openExternal: true,

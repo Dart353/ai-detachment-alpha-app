@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  TEST_PROFILE_UPDATE_REASON,
   friendlyUpdateError,
   initialUpdateStatus,
   progressPercent,
@@ -36,6 +37,30 @@ describe('whether a build can update itself', () => {
     expect(unsupportedReason({ packaged: true, platform: 'linux', appImage: undefined })).toMatch(
       /AppImage/
     )
+  })
+
+  it('refuses a test profile first, even where the build could update', () => {
+    // An update a test copy fetched is a main release that would replace the installed ADA.
+    expect(
+      unsupportedReason({ packaged: true, platform: 'win32', appImage: undefined, testProfile: true })
+    ).toBe(TEST_PROFILE_UPDATE_REASON)
+    expect(
+      unsupportedReason({
+        packaged: true,
+        platform: 'linux',
+        appImage: '/tmp/ada.AppImage',
+        testProfile: true
+      })
+    ).toBe(TEST_PROFILE_UPDATE_REASON)
+    expect(
+      unsupportedReason({ packaged: false, platform: 'darwin', appImage: undefined, testProfile: true })
+    ).toBe(TEST_PROFILE_UPDATE_REASON)
+  })
+
+  it('treats testProfile false like the default profile', () => {
+    expect(
+      unsupportedReason({ packaged: true, platform: 'win32', appImage: undefined, testProfile: false })
+    ).toBeNull()
   })
 })
 

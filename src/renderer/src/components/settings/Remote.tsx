@@ -3,6 +3,7 @@ import { Button, TextInput, Toggle } from '../ui'
 import { useApp } from '../../store/app'
 import { useRemote } from '../../store/remote'
 import { SettingRow } from './SettingRow'
+import { useProfile } from '../../hooks/useProfile'
 import type { RelayStatus } from '../../../../shared/types'
 import './settings.css'
 
@@ -70,6 +71,7 @@ export default function Remote(): JSX.Element {
   const [url, setUrl] = useState(settings.relay.url)
   const [name, setName] = useState(settings.relay.name)
   const remoteStatus = useRemote((state) => state.status)
+  const profile = useProfile()
 
   useEffect(() => {
     let live = true
@@ -144,6 +146,7 @@ export default function Remote(): JSX.Element {
               {status.error}
             </div>
           )}
+          {!status.error && status.note && <div className="ada-set-probe">{status.note}</div>}
           <SettingRow label="Relay address" description="Where the relay is served, e.g. https://ada.example.com">
             <TextInput
               value={url}
@@ -157,7 +160,14 @@ export default function Remote(): JSX.Element {
               onBlur={(event) => commitUrl(event.currentTarget.value)}
             />
           </SettingRow>
-          <SettingRow label="This machine's name" description="How the phone labels it. Empty means the hostname.">
+          <SettingRow
+            label="This machine's name"
+            description={
+              profile?.test
+                ? 'How the phone labels it. Empty means the hostname with the profile name.'
+                : 'How the phone labels it. Empty means the hostname.'
+            }
+          >
             <TextInput
               value={name}
               size="sm"
@@ -225,6 +235,12 @@ export default function Remote(): JSX.Element {
               {remoteStatus.machines.length > 0 ? `${remoteStatus.machines.length} paired` : 'None yet'}
             </span>
           </div>
+          {remoteStatus.error && (
+            <div className="ada-set-probe ada-set-warn">{remoteStatus.error}</div>
+          )}
+          {!remoteStatus.error && remoteStatus.note && (
+            <div className="ada-set-probe">{remoteStatus.note}</div>
+          )}
           {remoteStatus.machines.length > 0 && (
             <div className="ada-set-list">
               {remoteStatus.machines.map((machine) => (

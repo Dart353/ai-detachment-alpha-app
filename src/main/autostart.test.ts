@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  TEST_PROFILE_LOGIN_REASON,
   autostartBlocker,
   autostartDesktopEntry,
   linuxLaunchPath,
@@ -19,6 +20,23 @@ describe('whether a build can open at login', () => {
 
   it('says so on anything else', () => {
     expect(autostartBlocker({ packaged: true, platform: 'freebsd' })).toMatch(/not supported/)
+  })
+
+  it('refuses a test profile first, packaged or not, on any platform', () => {
+    // The login entry is one per machine and carries no ADA_PROFILE.
+    expect(autostartBlocker({ packaged: true, platform: 'win32', testProfile: true })).toBe(
+      TEST_PROFILE_LOGIN_REASON
+    )
+    expect(autostartBlocker({ packaged: false, platform: 'win32', testProfile: true })).toBe(
+      TEST_PROFILE_LOGIN_REASON
+    )
+    expect(autostartBlocker({ packaged: true, platform: 'freebsd', testProfile: true })).toBe(
+      TEST_PROFILE_LOGIN_REASON
+    )
+  })
+
+  it('treats testProfile false like the default profile', () => {
+    expect(autostartBlocker({ packaged: true, platform: 'linux', testProfile: false })).toBeNull()
   })
 })
 

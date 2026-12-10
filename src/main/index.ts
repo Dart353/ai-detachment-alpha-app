@@ -6,35 +6,65 @@ import { registerAllIpc, type IpcCtx } from './ipc'
 import { closeTodoWindow, restoreTodoWindow } from './ipc/todos'
 import { attachWindowEvents } from './ipc/window'
 import { log, writeCrashReport } from './log'
+import {
+  initProfile,
+  profile,
+  readRealSetup,
+  resolveProfile,
+  userDataDirFor,
+  userDataRefused
+} from './profile'
 import { installProtocolHandlers, registerSchemes } from './protocol'
 import { guardWebContents, loadRenderer } from './windows'
 
 let win: BrowserWindow | null = null
 
 /**
- * Which userData folder this launch owns.
+ * Which userData folder this launch owns, and which profile it runs as.
  *
  * `ADA_USER_DATA` is an absolute override — the e2e smoke test points it at a
  * throwaway temp dir. `ADA_PROFILE` names a sibling folder beside the installed
  * app's, and a run from source defaults to the `dev` profile so experimenting
  * can never touch the workspaces, archive or accounts of the installed copy.
+ * Either is a test profile, which `profile.ts` keeps out of the real setup
+ * unless its saved "Use my real setup" switch is on.
  *
  * This runs before anything reads userData (the logger, the store, the account
  * dirs) and before the single-instance lock, which Electron keys on that very
  * path — a profile that arrives late would fight the running instance for it.
+ * It answers false when a test profile's folder lies inside the real setup:
+ * that launch must not start at all.
  */
-function applyUserDataProfile(): void {
-  const override = process.env['ADA_USER_DATA']
-  if (override) {
-    app.setPath('userData', path.resolve(override))
-    return
+function applyUserDataProfile(): boolean {
+  const envUserData = process.env['ADA_USER_DATA']
+  const spec = resolveProfile({
+    packaged: app.isPackaged,
+    envProfile: process.env['ADA_PROFILE'],
+    envUserData
+  })
+  const userDataDir = userDataDirFor(spec, app.getPath('appData'), envUserData)
+  const ownedUserData = userDataDir ?? app.getPath('userData')
+  initProfile({
+    spec,
+    realSetup: spec.kind === 'default' ? false : readRealSetup(ownedUserData),
+    userDataDir: ownedUserData,
+    appData: app.getPath('appData')
+  })
+  // Checked before Electron is told the folder, so it never creates it (or its
+  // single-instance lock file) inside the real setup.
+  if (userDataRefused()) {
+    console.error(
+      `This test profile's data folder is inside a folder it must not write (${ownedUserData}). ` +
+        'Choose another ADA_PROFILE or ADA_USER_DATA.'
+    )
+    return false
   }
-  const profile = process.env['ADA_PROFILE'] || (app.isPackaged ? '' : 'dev')
-  if (!profile) return
-  app.setPath('userData', path.join(app.getPath('appData'), `AI Detachment Alpha (${profile})`))
+  if (userDataDir !== null) app.setPath('userData', userDataDir)
+  return true
 }
 
-applyUserDataProfile()
+// A refused profile stops here, before the schemes and the lock below run.
+if (!applyUserDataProfile()) process.exit(1)
 
 // Custom schemes have to be declared before the app is ready; after that
 // Electron has locked its scheme registry.
@@ -126,6 +156,11 @@ if (!gotInstanceLock) {
 void app.whenReady().then(() => {
   if (!gotInstanceLock) return
   log.info(`app starting — AI Detachment Alpha v${app.getVersion()}`)
+  const launchProfile = profile()
+  if (launchProfile.test) {
+    const mode = launchProfile.isolated ? 'isolated' : 'using the real setup'
+    log.info(`profile: ${launchProfile.name} (${mode})`)
+  }
   installProtocolHandlers()
   // Account housekeeping runs before any pane can exist: staging dirs a crash
   // mid-mint left behind are swept, and each account's shared pieces (skills,

@@ -34,7 +34,8 @@ this app ports with their reasoning comments and neutral vocabulary.
 
 | Module | Owns |
 | --- | --- |
-| `index.ts` | app lifecycle, the userData profile switch, the window, navigation/popup guards |
+| `index.ts` | app lifecycle, the userData profile switch (the profile itself is resolved by `profile.ts`), the window, navigation/popup guards |
+| `profile.ts` | which profile this launch is, whether it is isolated, ADA's home and signal file for it, and the one answer to "may ADA write this path?"; every writer outside userData asks it |
 | `store.ts` | the JSON files under userData (state, settings, archive, recents, layouts) |
 | `ptyManager.ts` | node-pty processes, flow control, the prompt-ready gate, clean child env |
 | `sessionWatcher.ts` | claims a Claude transcript per pane and reports what it says |
@@ -45,13 +46,14 @@ this app ports with their reasoning comments and neutral vocabulary.
 | `accounts.ts` / `accountMint.ts` | multiple Claude accounts and their config dirs |
 | `fileTree.ts`, `git.ts`, `ssh.ts` | explorer listings, branch + dirty flag, `~/.ssh/config` |
 | `protocol.ts` | the `ada-file://` scheme the sandboxed renderer reads files through |
+| `relayGuard.ts` | keeps a test profile off the installed ADA's relay |
 | `relay.ts` / `paneTap.ts` | Remote: the outbound socket.io link to the relay a phone watches, and the tap on every PTY (recent output, size, live stream, input) it serves panes from |
 | `artifacts.ts` | the claude.ai pages Claude published, read back out of every account's transcripts |
 | `workbench.ts` | setting a folder up for a workbench (rule, page, captures, `.git/info/exclude`) and watching its pages: the root one and each pane's under `.workbench/` |
 | `log.ts` | `logs/ada.log`, the ring buffer, and crash reports |
 
 `src/main/ipc/*.ts` is **one file per area** (`pty`, `sessions`, `store`, `fs`,
-`git`, `ssh`, `hooks`, `usage`, `accounts`, `window`, `misc`, `relay`, `artifacts`, `workbench`), all registered
+`git`, `ssh`, `hooks`, `usage`, `accounts`, `window`, `misc`, `relay`, `artifacts`, `workbench`, `profile`), all registered
 once by `ipc/index.ts` before the window exists. Handlers reach the window only
 through the `IpcCtx` they are given, never through a captured reference.
 
@@ -127,6 +129,9 @@ vitest. When a step fails it prints the page state and writes
 `scripts/.smoke-failure.png`.
 
 If a smoke step exposes a bug, fix the app, not the assertion.
+
+Any new write outside userData goes through `mayWrite` from `profile.ts`, so a
+test profile can never write the user's real setup.
 
 ## Commits
 
