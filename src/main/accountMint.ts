@@ -57,8 +57,8 @@ const MINT_DIR_PREFIX = '.mint-'
  */
 const WSL_ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
 
-/** A CLI path with one of these in it would end the typed line early; it is ignored. */
-const UNSAFE_CLI_PATH_CHARS_RE = /[\0\r\n]/
+/** A CLI path with a control character (C0, DEL, C1) would be acted on as it is typed; it is ignored. */
+const UNSAFE_CLI_PATH_CHARS_RE = /[\x00-\x1F\x7F-\x9F]/
 
 const AUTO_CAPTURE_TOKEN_LENGTH = 80
 const AUTO_CAPTURE_BODY_LENGTH = AUTO_CAPTURE_TOKEN_LENGTH - CLAUDE_SETUP_TOKEN_PREFIX.length
@@ -104,7 +104,7 @@ export function beginMint(label: string, replaceAccountId?: string): PendingMint
     configDir,
     ...(wslDir ? { wslDir } : {}),
     ...(replaceAccountId ? { replaceAccountId } : {}),
-    // Main-supplied, so nothing the renderer sends ever reaches the shell this way.
+    // Built by main from its own settings: the spawn request's command is never used.
     command: mintCommand(),
     scanner: createOauthTokenScanner(),
     captured: false,
@@ -115,9 +115,9 @@ export function beginMint(label: string, replaceAccountId?: string): PendingMint
 }
 
 /**
- * `claude setup-token`, run by the binary Settings > CLI path names when it is
- * set. In WSL mode the command is typed after `env -u …`, which skips shell
- * aliases and functions, so a `claude` that is only an alias needs the path.
+ * `claude setup-token`. In WSL mode it is typed after `env -u …`, which skips
+ * shell aliases and functions, so there the binary Settings > CLI path names is
+ * used when it is set. Off WSL the command is `claude setup-token`, as before.
  */
 function mintCommand(): string {
   return `${claudeBinary()} setup-token`
@@ -125,7 +125,9 @@ function mintCommand(): string {
 
 /** The command word for `claude`, built as the renderer's `launch.ts` builds a pane's. */
 function claudeBinary(): string {
-  const cliPath = (loadSettings().cliPaths?.claude ?? '').trim()
+  if (!wslAccountsWanted()) return 'claude'
+  const setting = loadSettings().cliPaths?.claude
+  const cliPath = typeof setting === 'string' ? setting.trim() : ''
   if (!cliPath || UNSAFE_CLI_PATH_CHARS_RE.test(cliPath)) return 'claude'
   return /\s/.test(cliPath) ? shellQuote(cliPath) : cliPath
 }

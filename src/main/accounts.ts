@@ -118,8 +118,9 @@ let overrideDir: string | null = null
 /**
  * Account folders in a distro already healed (or prepared) by this process,
  * keyed by distro and Linux folder, so a pane spawn skips the blocking
- * `wsl.exe` heal the startup reconcile already ran. A failed heal is never
- * recorded, so the next spawn retries it.
+ * `wsl.exe` heal the startup reconcile already ran. A heal that fails in
+ * `wsl.exe` is never recorded, so the next spawn retries it; a settings.json
+ * write-back that fails keeps the account's copy until ADA restarts.
  */
 const healedWslDirs = new Set<string>()
 

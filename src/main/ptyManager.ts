@@ -241,8 +241,9 @@ export class PtyManager {
     for (const entry of vars) env[entry.name] = entry.value
 
     // Natively this is the env and command unchanged. In WSL mode only
-    // variables named in WSLENV cross into the distro, so each one is either
-    // typed in front of the command or listed there (secrets always listed).
+    // variables named in WSLENV cross into the distro, so every one is listed
+    // there, and the plain ones safe to type are also typed in front of the
+    // command (secrets never are).
     // An empty command means none, as it always has: nothing is typed.
     const launch = buildPaneLaunch({ wsl: isWsl(), env, vars, clear, command: opts.command || undefined })
 

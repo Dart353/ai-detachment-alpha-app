@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { PaneKind } from '../shared/types'
 import type { AccountEnv } from './accounts'
-import { buildPaneLaunch, paneVars, type PaneVar, type PaneVarsInput } from './paneEnv'
+import {
+  buildPaneLaunch,
+  PaneLaunchError,
+  paneVars,
+  userFacingLaunchMessage,
+  type PaneVar,
+  type PaneVarsInput
+} from './paneEnv'
 
 const HOME = '/home/tester'
 const CLAUDE_COMMAND = 'claude --resume 0123abcd-ef'
@@ -472,8 +479,8 @@ describe('buildPaneLaunch typed line', () => {
   })
 })
 
-describe('buildPaneLaunch program word with =', () => {
-  const EQUALS_ERROR = 'The CLI path may not contain "=" in WSL mode.'
+describe('buildPaneLaunch program word in the env form', () => {
+  const PROGRAM_ERROR = 'In WSL mode, Settings > CLI path must be a plain path such as ~/.local/bin/claude, or empty.'
   const subscriptionPane: PaneVarsInput = {
     wsl: true,
     kind: 'claude',
@@ -484,24 +491,56 @@ describe('buildPaneLaunch program word with =', () => {
   const defaultPane: PaneVarsInput = { wsl: true, kind: 'claude', paneId: 'p1', fullscreen: true }
 
   it.each([
-    ['env form', subscriptionPane, '~/tools/claude=2/claude --resume 0123abcd-ef'],
-    ['plain prefix form', defaultPane, '~/tools/claude=2/claude'],
-    ['a quoted word', subscriptionPane, "'a=b/claude' --resume 0123abcd-ef"],
-    ['a quoted word with a space', subscriptionPane, `'${HOME}/my tools=2/claude' --resume 0123abcd-ef`],
-    ['leading blanks', subscriptionPane, `   ${HOME}/x=y/claude`]
-  ])('refuses it in the %s without naming the path or a secret', (_label, varsInput, command) => {
-    const attempt = () => wslCommand(varsInput, command)
-    expect(attempt).toThrow(EQUALS_ERROR)
+    ['an = in the path', '~/tools/claude=2/claude --resume 0123abcd-ef'],
+    ['a quoted word', "'a=b/claude' --resume 0123abcd-ef"],
+    ['a quoted word with a space', `'${HOME}/my tools=2/claude' --resume 0123abcd-ef`],
+    ['leading blanks', `   ${HOME}/x=y/claude`],
+    ['a glob', '~/tools/claude*/claude'],
+    ['a variable', '$CLAUDE_BIN'],
+    ['an ANSI-C quote', "$'a\\x3db'"],
+    ['a backslash', 'a\\=b'],
+    ['a double quote', '"/x y/claude"'],
+    ['a command substitution', '$(echo a=b)'],
+    ['a leading operator', ';claude'],
+    ['a redirection', '>out'],
+    ['a quote inside', "'/x/it'\\''s/claude'"],
+    ['a no-break space before =', 'claude\u00a0='],
+    ['a vertical tab before =', '/x/claude\v='],
+    ['a line break later on', "claude --resume 0123\nenv"],
+    ['a Ctrl-U later on', 'claude x\x15env'],
+    ['a C1 control later on', 'claude x\u009b2J'],
+    ['a backslash inside quotes', "'/x y/claude\\'"],
+    ['a C1 control inside quotes', "'/x y/cl\u0085aude'"]
+  ])('refuses %s without naming the path or a secret', (_label, command) => {
+    const attempt = () => wslCommand(subscriptionPane, command)
+    expect(attempt).toThrow(PaneLaunchError)
     try {
       attempt()
     } catch (error) {
       const message = (error as Error).message
-      expect(message).toBe(EQUALS_ERROR)
+      expect(message).toBe(PROGRAM_ERROR)
       expect(message).not.toContain(FAKE_OAUTH_TOKEN)
-      expect(message).not.toContain(command.trim())
       expect(message).not.toContain(HOME)
-      expect(message).not.toContain('claude=2')
+      expect(userFacingLaunchMessage(error)).toBe(PROGRAM_ERROR)
     }
+  })
+
+  it.each([
+    ['a bare name', 'claude --resume 0123abcd-ef', "'claude' --resume 0123abcd-ef"],
+    ['a ~ path', '~/.local/bin/claude', '~/.local/bin/claude'],
+    ['an absolute path', `${HOME}/.local/bin/claude -p x=y`, `${HOME}/.local/bin/claude -p x=y`],
+    ['a quoted path with a space', `'${HOME}/my tools/claude'`, `'${HOME}/my tools/claude'`],
+    ['a non-ASCII path', '/home/josé/bin/claude', '/home/josé/bin/claude']
+  ])('accepts %s', (_label, command, typed) => {
+    expect(wslCommand(subscriptionPane, command)).toBe(
+      `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_NO_FLICKER=1 ADA_PANE_ID=p1 CLAUDE_CONFIG_DIR=${ACCOUNT_DIR} ${typed}`
+    )
+  })
+
+  it('types an = path in the plain prefix form, which cannot print the environment', () => {
+    expect(wslCommand(defaultPane, '~/tools/claude=2/claude')).toBe(
+      'CLAUDE_CODE_NO_FLICKER=1 ADA_PANE_ID=p1 ~/tools/claude=2/claude'
+    )
   })
 
   it('leaves the command alone when nothing would be prefixed', () => {
@@ -513,6 +552,10 @@ describe('buildPaneLaunch program word with =', () => {
     const { vars, clear } = paneVars({ ...subscriptionPane, wsl: false })
     const command = '~/tools/claude=2/claude'
     expect(buildPaneLaunch({ wsl: false, env: childEnv(vars, clear), vars, clear, command }).command).toBe(command)
+  })
+
+  it('says nothing for any other error', () => {
+    expect(userFacingLaunchMessage(new Error('unsafe pane variable X'))).toBeNull()
   })
 })
 
@@ -574,18 +617,17 @@ describe('buildPaneLaunch without a command', () => {
 })
 
 describe('buildPaneLaunch program word starting with -', () => {
-  const OPTION_ERROR = 'The CLI path may not start with "-" in WSL mode.'
+  const PROGRAM_ERROR = 'In WSL mode, Settings > CLI path must be a plain path such as ~/.local/bin/claude, or empty.'
 
   it.each([['-i claude'], ['  --split-string claude'], ["'-claude' setup-token"], ['\\-claude setup-token']])(
     'refuses %j in the env form without naming it',
     (command) => {
       const attempt = () => wslCommand(MINT_INPUT, command)
-      expect(attempt).toThrow(OPTION_ERROR)
+      expect(attempt).toThrow(PROGRAM_ERROR)
       try {
         attempt()
       } catch (error) {
         const message = (error as Error).message
-        expect(message).toBe(OPTION_ERROR)
         expect(message).not.toContain(command.trim())
         expect(message).not.toContain(MINT_DIR)
       }
@@ -600,6 +642,27 @@ describe('buildPaneLaunch program word starting with -', () => {
 
   it('accepts a - later on the line', () => {
     expect(wslCommand(MINT_INPUT, 'claude -p x')).toBe(`${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} 'claude' -p x`)
+  })
+})
+
+describe('the workbench path off and on WSL', () => {
+  const withTab = '/work/a\tb/.workbench/agents/p1.html'
+  const names = (wsl: boolean) =>
+    paneVars({ wsl, kind: 'claude', paneId: 'p1', fullscreen: true, workbenchFile: withTab }).vars.map((v) => v.name)
+
+  it('keeps a path with a tab natively, as before', () => {
+    expect(names(false)).toContain('ADA_WORKBENCH')
+  })
+
+  it('drops it in WSL mode, where it may be typed', () => {
+    expect(names(true)).not.toContain('ADA_WORKBENCH')
+  })
+
+  it('drops a path with a line break everywhere', () => {
+    for (const wsl of [false, true]) {
+      const { vars } = paneVars({ wsl, kind: 'claude', paneId: 'p1', fullscreen: true, workbenchFile: '/w/a\nb.html' })
+      expect(vars.map((v) => v.name)).not.toContain('ADA_WORKBENCH')
+    }
   })
 })
 

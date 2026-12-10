@@ -87,34 +87,12 @@ describe('the mint lifecycle', () => {
     expect(mintCommandFor(mint.ptyId, mint.configDir)).toBeNull()
   })
 
-  it('runs the CLI path from Settings when one is set', () => {
-    fs.writeFileSync(
-      path.join(dir, 'ada-settings.json'),
-      JSON.stringify({ cliPaths: { claude: ' /home/tester/.local/bin/claude ' } })
-    )
-    const mint = beginMint('Personal')
-    expect(mint.command).toBe('/home/tester/.local/bin/claude setup-token')
-    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
-      '/home/tester/.local/bin/claude setup-token'
-    )
-  })
-
-  it('quotes a CLI path with a space in it, as a pane command does', () => {
-    fs.writeFileSync(
-      path.join(dir, 'ada-settings.json'),
-      JSON.stringify({ cliPaths: { claude: '/home/tester/my tools/claude' } })
-    )
-    const mint = beginMint('Personal')
-    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
-      "'/home/tester/my tools/claude' setup-token"
-    )
-  })
-
-  it('runs plain claude when the CLI path is unset, blank or spans lines', () => {
-    expect(beginMint('Personal').command).toBe('claude setup-token')
-    for (const claude of ['   ', '/home/tester/claude\nrm -rf ~']) {
+  it('keeps plain claude off WSL even when a CLI path is set', () => {
+    for (const claude of ['/home/tester/.local/bin/claude', '/home/tester/my tools/claude']) {
       fs.writeFileSync(path.join(dir, 'ada-settings.json'), JSON.stringify({ cliPaths: { claude } }))
-      expect(beginMint('Personal').command).toBe('claude setup-token')
+      const mint = beginMint('Personal')
+      expect(mint.command).toBe('claude setup-token')
+      expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe('claude setup-token')
     }
   })
 
@@ -388,6 +366,37 @@ describe.skipIf(process.platform === 'win32')('the mint lifecycle in WSL mode', 
     expect(fs.existsSync(accountDir)).toBe(true)
     // The userData root is left alone in WSL mode.
     expect(fs.existsSync(userDataOrphan)).toBe(true)
+  })
+
+  it('runs the CLI path from Settings when one is set', () => {
+    fs.writeFileSync(
+      path.join(dir, 'ada-settings.json'),
+      JSON.stringify({ cliPaths: { claude: ' /home/tester/.local/bin/claude ' } })
+    )
+    const mint = beginMint('Personal')
+    expect(mint.command).toBe('/home/tester/.local/bin/claude setup-token')
+    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
+      '/home/tester/.local/bin/claude setup-token'
+    )
+  })
+
+  it('quotes a CLI path with a space in it, as a pane command does', () => {
+    fs.writeFileSync(
+      path.join(dir, 'ada-settings.json'),
+      JSON.stringify({ cliPaths: { claude: '/home/tester/my tools/claude' } })
+    )
+    const mint = beginMint('Personal')
+    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
+      "'/home/tester/my tools/claude' setup-token"
+    )
+  })
+
+  it('runs plain claude when the CLI path is unset, blank, not text or has a control character', () => {
+    expect(beginMint('Personal').command).toBe('claude setup-token')
+    for (const claude of ['   ', '/home/tester/claude\nrm -rf ~', '/home/tester/cl\x15aude', 42]) {
+      fs.writeFileSync(path.join(dir, 'ada-settings.json'), JSON.stringify({ cliPaths: { claude } }))
+      expect(beginMint('Personal').command).toBe('claude setup-token')
+    }
   })
 
   it('stages under the profile ADA home and never under ~/.ada', () => {

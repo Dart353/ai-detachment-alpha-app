@@ -19,10 +19,11 @@ import { DEFAULT_ACCOUNT_ID } from '../shared/types'
  * main process.
  *
  * The transcript is copied to a temp file beside it first and only then placed,
- * with a hard link (or, where links are not supported, a rename): either way the
- * `.jsonl` appears complete in one step and never replaces one already there. A
- * run that stops midway leaves at most a temp file, which does not end in `.jsonl`
- * and is removed before the next copy.
+ * with a hard link (or, where links are not supported, a rename after a last
+ * check that none is there yet): either way the `.jsonl` appears complete in one
+ * step. A run that stops midway (a crash or quit) can leave a
+ * `<id>.jsonl.<pid>.tmp` beside it. It never ends in `.jsonl`, so it is never
+ * resumed, but nothing removes it later.
  *
  * This is a safety net. Before this fix WSL extra-account panes never recorded a
  * session id (the watcher looked for their transcripts in the Windows folder), so
@@ -118,8 +119,10 @@ async function renameUnlessPresent(tempTranscript: string, destinationTranscript
 }
 
 /**
- * Place the complete temp copy in one step without ever replacing a transcript;
- * one placed meanwhile (EEXIST) is kept and counts as success.
+ * Place the complete temp copy in one step. A hard link never replaces a
+ * transcript: one placed meanwhile (EEXIST) is kept and counts as success. The
+ * rename fallback checks first, so only a file appearing between that check and
+ * the rename could be replaced.
  */
 async function placeTranscript(tempTranscript: string, destinationTranscript: string): Promise<void> {
   try {

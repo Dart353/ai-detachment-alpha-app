@@ -12,14 +12,17 @@ import type { AccountEnv } from './accounts'
  * So in WSL mode:
  *
  * - every variable is listed in `WSLENV` as `NAME/u`, so the shell itself has
- *   it and a `claude` started by hand after `/exit` runs as the first one did;
+ *   it too: a `claude` started by hand after `/exit` gets them, unless the
+ *   shell profile exports one of these names, and without the first launch's
+ *   `env -u` clearing;
  * - a plain, non-startup variable is also typed in front of the pane's command
  *   (`NAME=value … claude …`) so it beats anything the shell profile exports,
  *   but only when its value is safe to type: bare, or bare plus spaces
  *   (single-quoted). Any other value travels by `WSLENV` alone, because fish
- *   reads `\'` and `\\` inside single quotes and the line editor acts on
- *   control characters before the shell parses quotes. Secrets are never typed:
- *   they would show on screen, stream to the relay and land in shell history.
+ *   reads `\'` and `\\` inside single quotes. A value with a control character
+ *   is refused (the line editor acts on those before the shell parses quotes),
+ *   except the workbench file, which is dropped. Secrets are never typed: they
+ *   would show on screen, stream to the relay and land in shell history.
  *
  * Known limit: a login shell that cannot parse `NAME=value command` (csh/tcsh,
  * fish before 3.1, pwsh) cannot run the prefix form.
@@ -37,6 +40,8 @@ const CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
 const PANE_ID_RE = /^[A-Za-z0-9:._-]{1,128}$/
 /** C0 controls and DEL: readline and zle act on them while the line is still being typed. */
 const CONTROL_CHAR_RE = /[\x00-\x1F\x7F]/
+/** What a native pane refuses in the workbench path, unchanged: nothing there is typed. */
+const LINE_BREAK_OR_NUL_RE = /[\0\r\n]/
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 /**
  * Values made only of these characters read the same to the shell unquoted.
@@ -51,6 +56,25 @@ const QUOTABLE_VALUE_RE = /^[A-Za-z0-9_\/.:@%+,\- ]+$/
  * `.claude`); quoted, it is left alone. No slash, tilde or quote.
  */
 const BARE_PROGRAM_RE = /^[A-Za-z0-9_.+-]+$/
+/**
+ * The program words the `env` form accepts: a plain path (optionally `~/…`),
+ * or one single-quoted string as launch.ts writes a path with a space. Never
+ * `=` (env would read an assignment and, with no program left, print its whole
+ * environment, credentials included), never a leading `-` (env would read an
+ * option), and nothing the shell would expand or split first: `$`, globs,
+ * backslashes (fish reads them inside single quotes), inner quotes, operators
+ * or controls. Letters and digits may be non-ASCII.
+ */
+const ENV_PROGRAM_RE = /^(?:~\/)?[\p{L}\p{N}_.\/+,:@%][\p{L}\p{N}_.\/+,:@%-]*$|^'(?!-)[^'=\\\x00-\x1F\x7F-\x9F]+'$/u
+/** C0, DEL and C1 anywhere on an `env` line: the line editor or terminal would act on them. */
+const LINE_CONTROL_RE = /[\x00-\x1F\x7F-\x9F]/
+
+/** A refusal written for the user: fixed text, never a path, value or credential. */
+export class PaneLaunchError extends Error {}
+
+export function userFacingLaunchMessage(error: unknown): string | null {
+  return error instanceof PaneLaunchError ? error.message : null
+}
 
 export interface PaneVar {
   name: string
@@ -104,7 +128,9 @@ function claudeVars(input: PaneVarsInput): PaneVar[] {
   if (input.kind !== 'claude') return []
   const vars: PaneVar[] = []
   if (input.fullscreen) vars.push(plainVar(NO_FLICKER_ENV, '1'))
-  if (input.workbenchFile && !CONTROL_CHAR_RE.test(input.workbenchFile)) {
+  // In WSL mode the path may be typed, so every control character drops it.
+  const unsafe = input.wsl ? CONTROL_CHAR_RE : LINE_BREAK_OR_NUL_RE
+  if (input.workbenchFile && !unsafe.test(input.workbenchFile)) {
     vars.push(plainVar(WORKBENCH_ENV, input.workbenchFile))
   }
   if (PANE_ID_RE.test(input.paneId)) vars.push(plainVar(PANE_ID_ENV, input.paneId))
@@ -223,7 +249,8 @@ function hasRealCommand(command: string | undefined): command is string {
  * included: it ends at the first unquoted blank.
  */
 function firstWord(command: string): string {
-  const line = command.trimStart()
+  // Shells split words on space and tab only, never on other Unicode spaces.
+  const line = command.replace(/^[ \t]+/, '')
   let quote: string | null = null
   let end = 0
   for (; end < line.length; end++) {
@@ -235,7 +262,7 @@ function firstWord(command: string): string {
       quote = char
     } else if (char === '\\') {
       end++
-    } else if (/\s/.test(char)) {
+    } else if (char === ' ' || char === '\t') {
       break
     }
   }
@@ -243,20 +270,16 @@ function firstWord(command: string): string {
 }
 
 /**
- * `env` reads every leading word containing `=` as an assignment, quoted or
- * not; with no program left it prints its whole environment, credentials
- * included. So a prefixed line refuses such a program word outright.
+ * The `env` form runs only a program word `ENV_PROGRAM_RE` accepts, on a line
+ * with no control character (a line break or Ctrl-U would start a second
+ * command, which could be a bare `env`).
  */
-function assertProgramWordHasNoEquals(command: string): void {
-  if (firstWord(command).includes('=')) throw new Error('The CLI path may not contain "=" in WSL mode.')
-}
-
-/**
- * `env` reads a leading `-` word as one of its own options, even once the
- * shell has removed quotes from it, so the `env` form refuses it.
- */
-function assertProgramWordIsNoOption(command: string): void {
-  if (/^['"\\]*-/.test(firstWord(command))) throw new Error('The CLI path may not start with "-" in WSL mode.')
+function assertSafeEnvProgram(command: string): void {
+  if (LINE_CONTROL_RE.test(command) || !ENV_PROGRAM_RE.test(firstWord(command))) {
+    throw new PaneLaunchError(
+      'In WSL mode, Settings > CLI path must be a plain path such as ~/.local/bin/claude, or empty.'
+    )
+  }
 }
 
 /** `env … 'claude'`: quoting a bare program name keeps zsh's spelling correction quiet. */
@@ -275,9 +298,8 @@ function quoteBareProgram(command: string): string {
 function typedCommand(command: string, typedVars: PaneVar[], clear: string[]): string {
   const assignments = typedVars.map((paneVar) => `${paneVar.name}=${typedValue(paneVar.value)}`)
   if (clear.length === 0 && assignments.length === 0) return command
-  assertProgramWordHasNoEquals(command)
   if (clear.length > 0) {
-    assertProgramWordIsNoOption(command)
+    assertSafeEnvProgram(command)
     const unsets = clear.map((name) => `-u ${name}`)
     return ['env', ...unsets, ...assignments, quoteBareProgram(command)].join(' ')
   }
