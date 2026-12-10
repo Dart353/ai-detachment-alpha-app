@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Pane, PaneKind } from '../../../shared/types'
-import { buildLaunchCommand } from './launch'
+import { buildLaunchCommand, paneShellFor } from './launch'
 
 function pane(kind: PaneKind, over: Partial<Pane> = {}): Pane {
   return { id: 'pane-1', name: 'Pane', kind, cwd: '/p', createdAt: 0, ...over }
@@ -93,6 +93,57 @@ describe('buildLaunchCommand — a test profile settings file', () => {
       buildLaunchCommand(pane('ssh', { sshHost: 'build-box' }), { hasTranscript: false, settingsFile: SETTINGS })
     ).toBe('ssh build-box')
     expect(buildLaunchCommand(pane('terminal'), { hasTranscript: false, settingsFile: SETTINGS })).toBeUndefined()
+  })
+})
+
+describe('buildLaunchCommand — a settings file in a PowerShell pane', () => {
+  const launch = (settingsFile: string): string | undefined =>
+    buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile, shell: 'powershell' })
+
+  it('single-quotes a plain Windows path as it is', () => {
+    expect(launch('C:\\Users\\me\\.ada-dev\\claude-settings.json')).toBe(
+      "claude --settings 'C:\\Users\\me\\.ada-dev\\claude-settings.json'"
+    )
+  })
+
+  it('doubles an apostrophe and keeps a space inside the quotes', () => {
+    expect(launch("C:\\Users\\O'Brien\\My Files\\s.json")).toBe(
+      "claude --settings 'C:\\Users\\O''Brien\\My Files\\s.json'"
+    )
+  })
+
+  it('doubles every character PowerShell reads as a single quote', () => {
+    expect(launch('C:\\Users\\O\u2019Brien\\s.json')).toBe("claude --settings 'C:\\Users\\O\u2019\u2019Brien\\s.json'")
+    expect(launch('C:\\a\u2018b\u201Ac\u201Bd\\s.json')).toBe(
+      "claude --settings 'C:\\a\u2018\u2018b\u201A\u201Ac\u201B\u201Bd\\s.json'"
+    )
+  })
+
+  it('keeps the POSIX form when the shell is posix or unset', () => {
+    const file = "/home/me/it's here/s.json"
+    const posix = `claude --settings '/home/me/it'\\''s here/s.json'`
+    expect(buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile: file, shell: 'posix' })).toBe(posix)
+    expect(buildLaunchCommand(pane('claude'), { hasTranscript: false, settingsFile: file })).toBe(posix)
+  })
+})
+
+describe('paneShellFor', () => {
+  it('is posix off Windows and in WSL mode', () => {
+    expect(paneShellFor('linux', false, undefined)).toBe('posix')
+    expect(paneShellFor('darwin', false, undefined)).toBe('posix')
+    expect(paneShellFor('win32', true, undefined)).toBe('posix')
+    expect(paneShellFor('win32', true, 'powershell.exe')).toBe('posix')
+  })
+
+  it('is PowerShell on native Windows with no Terminal setting or a PowerShell one', () => {
+    expect(paneShellFor('win32', false, undefined)).toBe('powershell')
+    expect(paneShellFor('win32', false, '')).toBe('powershell')
+    expect(paneShellFor('win32', false, 'powershell.exe')).toBe('powershell')
+    expect(paneShellFor('win32', false, 'C:\\Program Files\\PowerShell\\7\\pwsh.exe')).toBe('powershell')
+  })
+
+  it('is posix on native Windows with another shell set', () => {
+    expect(paneShellFor('win32', false, 'C:\\Program Files\\Git\\bin\\bash.exe')).toBe('posix')
   })
 })
 

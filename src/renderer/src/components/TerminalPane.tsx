@@ -36,7 +36,7 @@ import {
 import { BLOCKING_PROMPT_MARKERS } from '../lib/status'
 import { bracketedPaste, draftDecision } from '../lib/draftGate'
 import { agentPagePathOf } from '../lib/workbench'
-import { buildLaunchCommand } from '../lib/launch'
+import { buildLaunchCommand, paneShellFor } from '../lib/launch'
 import { shellQuote } from '../../../shared/shellQuote'
 import { useTerminalPane } from '../hooks/useTerminalPane'
 import { PaneHeader, type MenuAnchor } from './PaneHeader'
@@ -297,10 +297,13 @@ export function TerminalPane({
       // Read fresh at every spawn: hooks may have been installed since the last one.
       // The default profile has no settings file, so its command line is unchanged.
       const settingsFile = current.kind === 'claude' ? await profileSettingsArg() : null
+      // Quoted for the shell the pane runs: PowerShell reads quotes differently.
+      const { wsl, shellPath } = useApp.getState().settings
+      const shell = paneShellFor(window.api.platform, wsl.enabled, shellPath)
       const command = buildLaunchCommand(current, {
         hasTranscript,
         ...(cliPathRef.current === undefined ? {} : { cliPath: cliPathRef.current }),
-        ...(settingsFile === null ? {} : { settingsFile })
+        ...(settingsFile === null ? {} : { settingsFile, shell })
       })
 
       const opts: SpawnOpts = { id: paneId, kind: current.kind, cols: term.cols, rows: term.rows }

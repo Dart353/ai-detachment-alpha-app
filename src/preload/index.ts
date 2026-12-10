@@ -262,7 +262,9 @@ const api: Api = {
   /* === profile === */
   getProfile: () => ipcRenderer.invoke(CH.profileGet) as Promise<ProfileInfo>,
   setUseRealSetup: (on: boolean) =>
-    ipcRenderer.invoke(CH.profileSetRealSetup, on) as Promise<ProfileInfo>,
+    ipcRenderer.invoke(CH.profileSetRealSetup, on) as Promise<
+      { ok: true; profile: ProfileInfo } | { ok: false; error: string }
+    >,
 
   /* === misc host services === */
   copyText: (text: string) => ipcRenderer.send(CH.copyText, text),

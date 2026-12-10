@@ -72,6 +72,10 @@ export default function Remote(): JSX.Element {
   const [name, setName] = useState(settings.relay.name)
   const remoteStatus = useRemote((state) => state.status)
   const profile = useProfile()
+  // Only a test profile shows the link's refusal here, and only once it has
+  // failed, as RemoteView does: the default profile's card stays as it was, and
+  // a passing reconnect error never hides the "could not check" note.
+  const machinesRefusal = profile?.test && remoteStatus.state === 'error' ? remoteStatus.error : undefined
 
   useEffect(() => {
     let live = true
@@ -235,10 +239,8 @@ export default function Remote(): JSX.Element {
               {remoteStatus.machines.length > 0 ? `${remoteStatus.machines.length} paired` : 'None yet'}
             </span>
           </div>
-          {remoteStatus.error && (
-            <div className="ada-set-probe ada-set-warn">{remoteStatus.error}</div>
-          )}
-          {!remoteStatus.error && remoteStatus.note && (
+          {machinesRefusal && <div className="ada-set-probe ada-set-warn">{machinesRefusal}</div>}
+          {!machinesRefusal && profile?.test && remoteStatus.note && (
             <div className="ada-set-probe">{remoteStatus.note}</div>
           )}
           {remoteStatus.machines.length > 0 && (

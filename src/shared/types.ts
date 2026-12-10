@@ -241,7 +241,10 @@ export interface WorkbenchSetupState {
   page: boolean
   /** The page, captures and rule are kept out of git; null when the folder is not in a repo. */
   excluded: boolean | null
-  /** True under an isolated test profile: this build creates a missing rule and never updates or replaces one. */
+  /**
+   * True under any test profile, even with Use my real setup on: this build creates a missing rule and never
+   * updates or replaces one.
+   */
   rulesLocked?: boolean
 }
 
@@ -877,6 +880,12 @@ export interface ProfileInfo {
   realSetupNext: boolean
   /** This profile's ADA home; null when an isolated profile's home could not be found. */
   adaHome: string | null
+  /**
+   * The ADA home this profile keeps while isolated, whatever "Use my real setup"
+   * says now, so Settings can name it with the switch on; null for the default
+   * profile or when its home could not be found.
+   */
+  isolatedAdaHome: string | null
   /** The hook signal file this profile tails, or null when there is none. */
   signalFile: string | null
   /** Where Install hooks writes. */

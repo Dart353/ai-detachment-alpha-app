@@ -402,8 +402,11 @@ export interface Api {
   /* === profile === */
   /** Which copy of ADA this is and where it writes, for Settings to show. */
   getProfile(): Promise<ProfileInfo>
-  /** Save "Use my real setup" for the next launch; the default profile ignores it. */
-  setUseRealSetup(on: boolean): Promise<ProfileInfo>
+  /**
+   * Save "Use my real setup" for the next launch; the default profile ignores it.
+   * A failed save comes back as `ok: false` with the reason, so Settings can say so.
+   */
+  setUseRealSetup(on: boolean): Promise<{ ok: true; profile: ProfileInfo } | { ok: false; error: string }>
 
   /* === misc host services === */
   copyText(text: string): void

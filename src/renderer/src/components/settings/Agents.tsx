@@ -246,9 +246,11 @@ function IsolatedHooksHint({ hooksFile }: { hooksFile: string | null }): JSX.Ele
  * once at startup.
  */
 function TestProfileCard({ profile }: { profile: ProfileInfo }): JSX.Element {
+  const pushToast = useApp((state) => state.pushToast)
   const setRealSetup = async (checked: boolean): Promise<void> => {
-    await window.api?.setUseRealSetup(checked)
-    await refreshProfile()
+    const result = await window.api?.setUseRealSetup(checked)
+    if (result && !result.ok) pushToast(`"Use my real setup" not saved: ${result.error}`, { kind: 'error' })
+    if (result?.ok) await refreshProfile()
   }
 
   return (
@@ -257,7 +259,7 @@ function TestProfileCard({ profile }: { profile: ProfileInfo }): JSX.Element {
         <span className="ada-set-card-title">Test profile: {profile.name}</span>
       </div>
       <div className="ada-set-rows">
-        <SettingRow label="Use my real setup" description={realSetupDescription(profile.adaHome)}>
+        <SettingRow label="Use my real setup" description={realSetupDescription(profile.isolatedAdaHome)}>
           <Toggle
             checked={profile.realSetupNext}
             ariaLabel="Use my real setup"
@@ -272,12 +274,16 @@ function TestProfileCard({ profile }: { profile: ProfileInfo }): JSX.Element {
   )
 }
 
-/** What the switch means either way; SettingRow takes plain text, so the folder is inline. */
-function realSetupDescription(adaHome: string | null): string {
-  const folder = adaHome ? `ADA folder (${adaHome})` : 'ADA folder'
+/**
+ * What the switch means either way; SettingRow takes plain text, so the folder is
+ * inline. `ownAdaHome` is the copy's own folder, or null when it is not known.
+ */
+function realSetupDescription(ownAdaHome: string | null): string {
+  const folder = ownAdaHome ? `ADA folder (${ownAdaHome})` : 'ADA folder'
   return (
     `Off: this copy keeps its own hooks and ${folder}, never writes ~/.claude, ~/.codex, ` +
     "~/.agents or ~/.ada, and refuses your installed ADA's relay. On: it shares the installed " +
-    "ADA's hook file and ~/.ada and may write them. Applies from the next launch."
+    "ADA's hook file and ~/.ada and may write them. The workbench rule stays as it is either " +
+    'way. Applies from the next launch.'
   )
 }

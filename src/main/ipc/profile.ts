@@ -7,6 +7,7 @@ import { log } from '../log'
 import { claudeDir, isWsl } from '../platform'
 import {
   adaHome,
+  isolatedAdaHome,
   profile,
   profilePaths,
   profileSettingsFile,
@@ -47,6 +48,7 @@ function info(): ProfileInfo {
     realSetup,
     realSetupNext: realSetupNext(),
     adaHome: adaHome(),
+    isolatedAdaHome: isolatedAdaHome(),
     signalFile: signalFile(),
     hooksFile: hooksFile(),
     claudeSettingsArg: claudeSettingsArg()
@@ -57,16 +59,24 @@ function info(): ProfileInfo {
  * The profile as Settings shows it, and the "Use my real setup" switch. The
  * switch is saved for the next launch rather than applied now: hooks, the
  * signal file and every pane's settings were chosen at startup. The default
- * profile always owns the real setup, so it never writes the file.
+ * profile always owns the real setup, so it never writes the file. A failed
+ * save is returned rather than thrown, so Settings can say why the switch did
+ * not move.
  */
 export function registerProfileIpc(_ctx: IpcCtx): void {
   ipcMain.handle(CH.profileGet, () => info())
   ipcMain.handle(CH.profileSetRealSetup, (_event, on: unknown) => {
     const paths = profilePaths()
     if (typeof on === 'boolean' && profile().test && paths !== null) {
-      writeRealSetup(paths.userDataDir, on)
+      try {
+        writeRealSetup(paths.userDataDir, on)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        log.warn(`profile: could not save "Use my real setup": ${message}`)
+        return { ok: false, error: message }
+      }
       log.info(`profile: "Use my real setup" ${on ? 'on' : 'off'} from the next launch`)
     }
-    return info()
+    return { ok: true, profile: info() }
   })
 }
