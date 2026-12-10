@@ -1,11 +1,13 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { configureWsl, isWsl } from './platform'
+import { claudeDir, configureWsl, isWsl } from './platform'
 import {
   adaHome,
   hookTarget,
+  isolatedAdaHome,
   labelledName,
   mayWrite,
   pathRefused,
@@ -32,6 +34,17 @@ import {
  * literal POSIX, drive and WSL share paths on whatever OS runs the tests, and
  * once through real temp folders so a symlink cannot smuggle a write past it.
  */
+
+// WSL discovery runs `wsl.exe`; no test may reach a real one (this host may have it).
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...actual,
+    execFileSync: vi.fn(() => {
+      throw new Error('wsl.exe is not run by tests')
+    })
+  }
+})
 
 const DEV: ProfileSpec = { kind: 'named', name: 'dev', rawName: 'dev' }
 
@@ -477,5 +490,242 @@ describe('the refused-roots cache', () => {
     configureWsl({ enabled: false, distro: 'Ubuntu-test' })
     expect(realpathCallsFor(() => mayWrite(allowed()))).toBe(1 + REFUSED_HOME_ENTRIES.length)
     expect(realpathCallsFor(() => mayWrite(allowed()))).toBe(1)
+  })
+})
+
+describe('isolatedAdaHome', () => {
+  it('names the isolated home even while the real setup is on', () => {
+    runAs(DEV, true)
+    expect(adaHome()).toMatch(/[\\/]\.ada$/)
+    expect(isolatedAdaHome()).toBe(path.join(fakeHome, '.ada-dev'))
+    isolatedAs(DEV)
+    expect(isolatedAdaHome()).toBe(adaHome())
+    isolatedAs(resolveProfile({ packaged: true, envUserData: userData }))
+    expect(isolatedAdaHome()).toBe(path.join(userData, 'ada-home'))
+  })
+
+  it('is null for the default profile', () => {
+    expect(isolatedAdaHome()).toBeNull()
+  })
+})
+
+describe('mayWrite through a path with a backslash in a name', () => {
+  const onPosix = it.skipIf(process.platform === 'win32')
+
+  // On POSIX a backslash is an ordinary filename character: the path opens, so
+  // its symlinks have to be followed like any other.
+  onPosix('follows a symlink reached through such a folder, or named so itself', () => {
+    isolatedAs(DEV)
+    const realClaude = path.join(fakeHome, '.claude')
+    fs.mkdirSync(realClaude, { recursive: true })
+    const oddDir = path.join(tmp, 'odd\\dir')
+    fs.mkdirSync(oddDir, { recursive: true })
+    fs.symlinkSync(realClaude, path.join(oddDir, 'link'), 'dir')
+    fs.symlinkSync(realClaude, path.join(tmp, 'a\\b'), 'dir')
+
+    expect(mayWrite(path.join(oddDir, 'link', 'settings.json'))).toBe(false)
+    expect(mayWrite(path.join(tmp, 'a\\b', 'rules', 'x.md'))).toBe(false)
+    expect(mayWrite(path.join(oddDir, 'own.json'))).toBe(true)
+  })
+})
+
+/**
+ * The roots a real launch builds, without the `home` override that stands in for
+ * every home: the native homes, the Linux copy inside WSL (Windows homes through
+ * the automount) and the Windows build in WSL mode (the Linux home through the
+ * share). The Windows build is driven by reporting `win32` for the test's length
+ * and answering `wsl.exe` through the mocked `execFileSync`.
+ */
+describe('the refused roots a real launch builds', () => {
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+  const wslExe = vi.mocked(execFileSync)
+  const shareHome = '\\\\wsl.localhost\\Ubuntu\\home\\me'
+
+  function launchAs(wslMount: string | null): void {
+    setProfileForTests({
+      spec: DEV,
+      realSetup: false,
+      userDataDir: userData,
+      appData: tmp,
+      wslMount
+    })
+  }
+
+  function asWindowsProcess(): void {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  }
+
+  function entriesOf(home: string, separator: string): string[] {
+    return REFUSED_HOME_ENTRIES.map((entry) => `${home}${separator}${entry}`)
+  }
+
+  afterEach(() => {
+    if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor)
+    configureWsl({ enabled: false })
+    vi.unstubAllEnvs()
+    wslExe.mockClear()
+    wslExe.mockImplementation(() => {
+      throw new Error('wsl.exe is not run by tests')
+    })
+  })
+
+  describe('a native launch', () => {
+    it('refuses the OS home and %USERPROFILE%', () => {
+      vi.stubEnv('USERPROFILE', 'C:\\Users\\Me')
+      launchAs(null)
+      const roots = refusedRoots()
+      expect(roots).toEqual(
+        expect.arrayContaining([
+          ...REFUSED_HOME_ENTRIES.map((entry) => path.join(os.homedir(), entry)),
+          ...entriesOf('C:\\Users\\Me', '\\')
+        ])
+      )
+      expect(mayWrite(path.join(os.homedir(), '.codex', 'config.toml'))).toBe(false)
+      expect(mayWrite('c:/users/me/.CLAUDE/settings.json')).toBe(false)
+      expect(mayWrite(path.join(os.homedir(), '.ada-dev', 'ada-hooks.jsonl'))).toBe(true)
+    })
+  })
+
+  describe('a Linux copy inside WSL', () => {
+    let mount = ''
+    let windowsHome = ''
+
+    beforeAll(() => {
+      mount = path.join(tmp, 'mnt')
+      windowsHome = path.join(mount, 'c', 'Users', 'Me')
+      fs.mkdirSync(path.join(windowsHome, '.claude'), { recursive: true })
+    })
+
+    it('refuses every Windows home under the automount', () => {
+      vi.stubEnv('USERPROFILE', undefined)
+      launchAs(mount)
+      expect(refusedRoots()).toEqual(expect.arrayContaining(entriesOf(windowsHome, '/')))
+    })
+
+    it.each([
+      'c/Users/Me/.claude/settings.json',
+      'c/users/me/.CLAUDE/rules/x.md',
+      'c/USERS/ME/.Codex',
+      'c/Users/Me/.claude./x',
+      'c/Users/Me/.claude /x',
+      'c/Users/Me/.claude.json::$DATA',
+      'C/Users/Me/.agents/x'
+    ])('reads <mount>/%s with the Windows rules and refuses it', (tail) => {
+      launchAs(mount)
+      expect(mayWrite(`${mount}/${tail}`)).toBe(false)
+    })
+
+    it.each(['c/Users/Me/proj/.claude/x', 'c/Users/Me/.ada-dev/x', 'd/Users/Me/.claude/x'])(
+      'allows <mount>/%s',
+      (tail) => {
+        launchAs(mount)
+        expect(mayWrite(`${mount}/${tail}`)).toBe(true)
+      }
+    )
+
+    it('keeps the Windows rules to the automount root', () => {
+      const roots = entriesOf('/mnt/c/Users/Me', '/')
+      expect(pathRefused('/mnt/c/users/me/.CLAUDE/x', roots, { wslMount: '/mnt' })).toBe(true)
+      expect(pathRefused('/mnt/c/users/me/.CLAUDE/x', roots)).toBe(false)
+      const elsewhere = entriesOf('/srv/c/Users/Me', '/')
+      expect(pathRefused('/srv/c/users/me/.CLAUDE/x', elsewhere, { wslMount: '/mnt' })).toBe(false)
+    })
+  })
+
+  describe('a Windows build in WSL mode', () => {
+    it('discovers once per build and rebuilds as soon as discovery succeeds', () => {
+      asWindowsProcess()
+      vi.stubEnv('USERPROFILE', 'C:\\Users\\Me')
+      configureWsl({ enabled: true, distro: 'Ubuntu' })
+      // WSL is still booting: the first lookup times out, the next one answers.
+      wslExe.mockImplementationOnce(() => {
+        throw new Error('timed out')
+      })
+      wslExe.mockImplementation(() => '/home/me')
+      launchAs(null)
+
+      expect(refusedRoots()).not.toContain(`${shareHome}\\.claude`)
+      expect(wslExe).toHaveBeenCalledTimes(1)
+      // Refused by shape even while the home is unknown.
+      expect(mayWrite(`${shareHome}\\.claude\\settings.json`)).toBe(false)
+
+      // Another caller finds the home; the roots follow at once, not 30 s later.
+      expect(claudeDir()).toBe(`${shareHome}\\.claude`)
+      const roots = refusedRoots()
+      expect(roots).toEqual(
+        expect.arrayContaining([
+          ...entriesOf(shareHome, '\\'),
+          ...entriesOf('/home/me', '/'),
+          ...entriesOf('C:\\Users\\Me', '\\'),
+          ...entriesOf('/mnt/c/Users/Me', '/'),
+          ...entriesOf('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Users\\Me', '\\')
+        ])
+      )
+      expect(wslExe).toHaveBeenCalledTimes(2)
+      expect(mayWrite('/home/me/.claude/settings.json')).toBe(false)
+      expect(mayWrite('\\\\wsl$\\Ubuntu\\home\\me\\.codex\\auth.json')).toBe(false)
+      expect(adaHome()).toBe(path.join(shareHome, '.ada-dev'))
+    })
+
+    it('never puts the Windows home in place of a Linux home it could not find', () => {
+      asWindowsProcess()
+      configureWsl({ enabled: true, distro: 'Ubuntu' })
+      launchAs(null)
+      expect(adaHome()).toBeNull()
+      expect(isolatedAdaHome()).toBeNull()
+    })
+  })
+
+  describe('a WSL share when the Linux home is unknown', () => {
+    const shapes = [
+      '\\\\wsl.localhost\\Ubuntu\\home\\me',
+      '\\\\wsl$\\Debian\\home\\someone',
+      '//wsl.localhost/Ubuntu/home/me',
+      '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\me',
+      '\\\\wsl.localhost\\Ubuntu\\root',
+      '\\\\WSL$\\Ubuntu\\ROOT'
+    ]
+    const refusedTargets = shapes.flatMap((home) =>
+      REFUSED_HOME_ENTRIES.flatMap((entry) => [`${home}\\${entry}`, `${home}\\${entry}\\x\\y`])
+    )
+    const allowedTargets = [
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj\\.claude\\x',
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\.ada-dev\\ada-hooks.jsonl',
+      '\\\\wsl.localhost\\Ubuntu\\home\\me\\.claudeX',
+      '\\\\wsl.localhost\\Ubuntu\\srv\\.claude\\x',
+      '\\\\wsl.localhost\\Ubuntu\\home\\.claude',
+      '\\\\server\\share\\home\\me\\.claude'
+    ]
+
+    function expectRefusedByShape(): void {
+      for (const target of refusedTargets) expect(mayWrite(target), target).toBe(false)
+      expect(mayWrite('\\\\wsl.localhost\\Ubuntu\\home\\me\\.claude.\\x')).toBe(false)
+      for (const target of allowedTargets) expect(mayWrite(target), target).toBe(true)
+    }
+
+    it('refuses by shape with WSL mode off', () => {
+      launchAs(null)
+      expectRefusedByShape()
+    })
+
+    it('refuses by shape on a Windows build with WSL mode off', () => {
+      asWindowsProcess()
+      launchAs(null)
+      expectRefusedByShape()
+    })
+
+    it('refuses by shape on a Windows build with "Default distro"', () => {
+      asWindowsProcess()
+      configureWsl({ enabled: true })
+      launchAs(null)
+      expectRefusedByShape()
+      expect(wslExe).not.toHaveBeenCalled()
+    })
+
+    it('leaves the default profile and the real setup alone', () => {
+      expect(mayWrite(`${shareHome}\\.claude\\settings.json`)).toBe(true)
+      runAs(DEV, true)
+      expect(mayWrite(`${shareHome}\\.claude\\settings.json`)).toBe(true)
+    })
   })
 })

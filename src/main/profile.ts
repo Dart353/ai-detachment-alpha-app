@@ -2,7 +2,15 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { claudeDir, homeDir, isWsl, joinWinShare, wslDistro, wslHomeDir } from './platform'
+import {
+  claudeDir,
+  homeDir,
+  isWsl,
+  joinWinShare,
+  wslDiscoveryGeneration,
+  wslDistro,
+  wslHomeDir
+} from './platform'
 import { wslShareToLinux } from './wslPaths'
 
 /**
@@ -58,6 +66,12 @@ export interface ProfileInit {
   appData: string
   /** Tests only: stands in for every home folder (native and WSL). */
   home?: string
+  /**
+   * Tests only: the automount root a Linux process inside WSL reaches the
+   * Windows drives through (`/mnt`), or null for "not inside WSL". Left out,
+   * it is detected.
+   */
+  wslMount?: string | null
 }
 
 export type HookTarget = { kind: 'home'; segments: string[] } | { kind: 'absolute'; path: string }
@@ -148,6 +162,12 @@ interface ParsedPath {
 export interface PathCompareOptions {
   /** Compare POSIX paths case-insensitively, as macOS's default volume does. */
   posixCaseInsensitive?: boolean
+  /**
+   * Inside WSL, the automount root (`/mnt`): a path under `<mount>/<letter>/` is
+   * that Windows drive, so it is read with the Windows rules — case, trailing
+   * dots and spaces, streams — as `<letter>:\…`.
+   */
+  wslMount?: string
 }
 
 const UNC_RE = /^[\\/]{2}([^\\/]+)[\\/]+([^\\/]+)(.*)$/
@@ -214,13 +234,30 @@ function parseAbsolute(raw: string, options: PathCompareOptions): ParsedPath | n
       segments: normalizeSegments(drive[2], /[\\/]/, windowsSegment)
     }
   }
-  if (stripped.startsWith('/')) {
-    const clean = options.posixCaseInsensitive
-      ? (segment: string): string => segment.toLowerCase()
-      : (segment: string): string => segment
-    return { form: 'posix', root: '', segments: normalizeSegments(stripped, /\//, clean) }
-  }
+  if (stripped.startsWith('/')) return parsePosix(stripped, options)
   return null
+}
+
+// `/mnt/c/Users/Me` → `c:` + `users\me` when `/mnt` is the WSL automount root.
+function mountedDrive(segments: string[], mount: string): ParsedPath | null {
+  const mountSegments = normalizeSegments(mount, /\//, (segment) => segment)
+  const letter = segments[mountSegments.length]
+  if (letter === undefined || !/^[a-z]$/i.test(letter)) return null
+  if (!mountSegments.every((segment, index) => segments[index] === segment)) return null
+  const rest = segments.slice(mountSegments.length + 1).join('/')
+  return {
+    form: 'drive',
+    root: `${letter.toLowerCase()}:`,
+    segments: normalizeSegments(rest, /\//, windowsSegment)
+  }
+}
+
+function parsePosix(raw: string, options: PathCompareOptions): ParsedPath {
+  const segments = normalizeSegments(raw, /\//, (segment) => segment)
+  const drive = options.wslMount === undefined ? null : mountedDrive(segments, options.wslMount)
+  if (drive) return drive
+  if (!options.posixCaseInsensitive) return { form: 'posix', root: '', segments }
+  return { form: 'posix', root: '', segments: segments.map((segment) => segment.toLowerCase()) }
 }
 
 function parsePath(raw: string, options: PathCompareOptions): ParsedPath {
@@ -287,6 +324,8 @@ interface RootsCache {
   key: string
   builtAt: number
   wslHomeMissing: boolean
+  /** The automount root when this is a Linux process inside WSL, else null. */
+  wslMount: string | null
   roots: string[]
   realRoots: string[] | null
 }
@@ -342,9 +381,21 @@ function namedProfileBase(): string | null {
  * home in its place; an isolated `ADA_USER_DATA` profile keeps it inside userData.
  */
 export function adaHome(): string | null {
-  const { kind, name, isolated } = profile()
-  if (!isolated) return path.join(homeDir(), '.ada')
-  if (kind === 'userData' && current) return path.join(current.userDataDir, 'ada-home')
+  if (!profile().isolated) return path.join(homeDir(), '.ada')
+  return isolatedAdaHome()
+}
+
+/**
+ * The ADA home this test profile uses while it is isolated, whatever "Use my
+ * real setup" says now — so Settings can name it while the switch is on. A
+ * named profile's is `~/.ada-<name>` (null when its WSL home could not be
+ * found), an `ADA_USER_DATA` profile's is `ada-home` inside userData; the
+ * default profile has none.
+ */
+export function isolatedAdaHome(): string | null {
+  const { kind, name } = profile()
+  if (kind === 'default' || !current) return null
+  if (kind === 'userData') return path.join(current.userDataDir, 'ada-home')
   const base = namedProfileBase()
   return base === null ? null : path.join(base, `.ada-${name}`)
 }
@@ -410,8 +461,7 @@ function wslShareRoot(wslHome: string): string | null {
 
 // A Windows process in WSL mode: the Linux home in both spellings, and the
 // Windows home as Linux reaches it (`/mnt/c/Users/Me`, also through the share).
-function wslModeHomes(): string[] {
-  const wslHome = wslHomeDir()
+function wslModeHomes(wslHome: string | null): string[] {
   const homes = wslHome ? [wslHome, wslShareToLinux(wslHome)] : []
   const shareRoot = wslHome ? wslShareRoot(wslHome) : null
   for (const windowsHome of nativeHomes()) {
@@ -428,36 +478,49 @@ function runsInsideWsl(): boolean {
   return Boolean(process.env['WSL_DISTRO_NAME']) || /microsoft/i.test(os.release())
 }
 
-// A Linux process inside WSL reaches every Windows user's home through the
-// automount. This assumes WSL's default automount root (`/mnt`) and drive C:.
-const MOUNTED_WINDOWS_USERS = '/mnt/c/Users'
+// WSL's default automount root; a custom `[automount] root` is not read.
+const DEFAULT_WSL_MOUNT = '/mnt'
 
-function mountedWindowsHomes(): string[] {
+function wslMountRoot(): string | null {
+  if (current?.wslMount !== undefined) return current.wslMount
+  return runsInsideWsl() ? DEFAULT_WSL_MOUNT : null
+}
+
+// A Linux process inside WSL reaches every Windows user's home through the
+// automount. This assumes the Windows homes are on drive C:.
+function mountedWindowsHomes(mount: string): string[] {
+  const users = path.posix.join(mount, 'c', 'Users')
   try {
-    return fs
-      .readdirSync(MOUNTED_WINDOWS_USERS)
-      .map((name) => path.posix.join(MOUNTED_WINDOWS_USERS, name))
+    return fs.readdirSync(users).map((name) => path.posix.join(users, name))
   } catch {
     return []
   }
 }
 
-function refusedHomes(): string[] {
+function refusedHomes(wslHome: string | null, wslMount: string | null): string[] {
   if (current?.home) return [current.home]
   const homes = nativeHomes()
-  if (isWsl()) homes.push(...wslModeHomes())
-  if (runsInsideWsl()) homes.push(...mountedWindowsHomes())
+  if (isWsl()) homes.push(...wslModeHomes(wslHome))
+  if (wslMount !== null) homes.push(...mountedWindowsHomes(wslMount))
   return [...new Set(homes)]
 }
 
-function computeRefusedRoots(): string[] {
-  return refusedHomes().flatMap((home) =>
+function computeRefusedRoots(wslHome: string | null, wslMount: string | null): string[] {
+  return refusedHomes(wslHome, wslMount).flatMap((home) =>
     REFUSED_HOME_ENTRIES.map((entry) => joinHomeEntry(home, entry))
   )
 }
 
+// The generation moves whenever discovery succeeds, from whichever caller, so
+// the roots rebuild the moment `claudeDir()` can point into the Linux home.
 function wslStateKey(): string {
-  return JSON.stringify([isWsl(), wslDistro() ?? ''])
+  return JSON.stringify([isWsl(), wslDistro() ?? '', wslDiscoveryGeneration()])
+}
+
+// One discovery per build: the roots and "home missing" must come from the same answer.
+function lookUpWslHome(): string | null {
+  if (current?.home !== undefined || !isWsl()) return null
+  return wslHomeDir()
 }
 
 function wslRetryDue(cache: RootsCache): boolean {
@@ -472,11 +535,18 @@ function wslRetryDue(cache: RootsCache): boolean {
  * launch. Only a WSL home that could not be found is retried, at most every 30 s.
  */
 function cachedRoots(): RootsCache {
-  const key = wslStateKey()
-  if (rootsCache && rootsCache.key === key && !wslRetryDue(rootsCache)) return rootsCache
-  const roots = computeRefusedRoots()
-  const wslHomeMissing = current?.home === undefined && isWsl() && wslHomeDir() === null
-  rootsCache = { key, builtAt: Date.now(), wslHomeMissing, roots, realRoots: null }
+  if (rootsCache && rootsCache.key === wslStateKey() && !wslRetryDue(rootsCache)) return rootsCache
+  const wslHome = lookUpWslHome()
+  const wslMount = wslMountRoot()
+  rootsCache = {
+    // Read after the lookup, so a lookup that just succeeded does not rebuild again.
+    key: wslStateKey(),
+    builtAt: Date.now(),
+    wslHomeMissing: current?.home === undefined && isWsl() && wslHome === null,
+    wslMount,
+    roots: computeRefusedRoots(wslHome, wslMount),
+    realRoots: null
+  }
   return rootsCache
 }
 
@@ -487,10 +557,11 @@ export function refusedRoots(): string[] {
 }
 
 // Whether this OS can open `target` at all: Windows opens every spelling; a
-// POSIX system has no drive letters, and a backslash there is no separator.
+// POSIX system has no drive letters. A backslash there is an ordinary filename
+// character, so such a path opens — and its symlinks must still be followed.
 function hostCanOpen(target: string): boolean {
   if (process.platform === 'win32') return true
-  return !DRIVE_RE.test(target) && !target.includes('\\')
+  return !DRIVE_RE.test(target)
 }
 
 // The spelling this OS actually opens: on Windows a rooted `/x` or `\x` gains
@@ -502,9 +573,10 @@ function hostSpelling(target: string): string {
 }
 
 // A POSIX-form root on Windows is the WSL Linux spelling: it has no host realpath.
+// On POSIX a drive or share root (a test's Windows-form home) has none either.
 function rootHostOpenable(root: string): boolean {
   if (process.platform === 'win32') return !(root.startsWith('/') && !root.startsWith('//'))
-  return hostCanOpen(root)
+  return !DRIVE_RE.test(root) && !root.includes('\\')
 }
 
 function lstatOrNull(target: string): fs.Stats | null {
@@ -567,26 +639,62 @@ function cachedRealRoots(): string[] {
   return cache.realRoots
 }
 
+// Where a WSL share keeps its homes: `\home\<user>\<entry>` and `\root\<entry>`.
+function shareHomeEntryIndex(segments: string[]): number | null {
+  if (segments[0] === 'home' && segments.length > 1) return 2
+  if (segments[0] === 'root') return 1
+  return null
+}
+
+/**
+ * A real-setup entry in any home of any distro, by shape: `\\wsl.localhost\<any>\
+ * home\<any>\<entry>` (or `\\wsl$\…`, or under `\root\`) and anything beneath.
+ * It holds whether or not the WSL home was found — "Default distro" never finds
+ * it, WSL mode off never looks — and also covers every other user and distro.
+ */
+function inWslShareHome(target: ParsedPath): boolean {
+  if (target.form !== 'unc' || !target.root.startsWith('wsl.localhost\\')) return false
+  const entryIndex = shareHomeEntryIndex(target.segments)
+  if (entryIndex === null) return false
+  return REFUSED_HOME_ENTRIES.some((entry) =>
+    normalizeSegments(entry, /[\\/]/, windowsSegment).every(
+      (segment, offset) => target.segments[entryIndex + offset] === segment
+    )
+  )
+}
+
+function refusedFor(
+  target: string,
+  roots: readonly string[],
+  options: PathCompareOptions
+): boolean {
+  return pathRefused(target, roots, options) || inWslShareHome(parsePath(target, options))
+}
+
 /**
  * Whether ADA may write `target` under this profile. Always true for the default
  * profile and with the real setup on; an isolated profile is refused any refused
  * root or anything beneath one, however it is spelled, including through a
- * symlink that points there.
+ * symlink that points there, and any real-setup entry in a WSL share's homes.
  *
  * Once the literal check has passed, an error while chasing realpaths allows the
  * write on purpose: a link that cannot be read cannot be followed anywhere.
  */
 export function mayWrite(target: string): boolean {
   if (!profile().isolated) return true
-  const options: PathCompareOptions = { posixCaseInsensitive: process.platform === 'darwin' }
-  const roots = cachedRoots().roots
+  const cache = cachedRoots()
+  const options: PathCompareOptions = {
+    posixCaseInsensitive: process.platform === 'darwin',
+    ...(cache.wslMount === null ? {} : { wslMount: cache.wslMount })
+  }
+  const roots = cache.roots
   const spelled = hostSpelling(target)
-  if (pathRefused(target, roots, options) || pathRefused(spelled, roots, options)) return false
+  if (refusedFor(target, roots, options) || refusedFor(spelled, roots, options)) return false
   if (!hostCanOpen(target)) return true
   const realTargets = realWriteTargets(spelled)
   if (realTargets.length === 0) return true
   const allRoots = [...roots, ...cachedRealRoots()]
-  return !realTargets.some((real) => pathRefused(real, allRoots, options))
+  return !realTargets.some((real) => refusedFor(real, allRoots, options))
 }
 
 /**
