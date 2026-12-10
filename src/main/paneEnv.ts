@@ -9,16 +9,23 @@ import type { AccountEnv } from './accounts'
  * Natively the child environment is the whole story: whatever ADA puts in it,
  * the agent sees. In WSL mode ADA spawns `wsl.exe` with that environment, and
  * Windows passes a variable into the distro only when `WSLENV` lists its name.
- * So for every variable this module decides one of two routes:
+ * So in WSL mode:
  *
- * - typed in front of the pane's command (`NAME=value … claude …`), which also
- *   beats anything the WSL shell profile exports, or
- * - listed in `WSLENV` as `NAME/u`, for values that must never appear on screen
- *   (secrets), values the shell needs before a prompt exists (startup), and
- *   every value of a pane that has no command to type into.
+ * - every variable is listed in `WSLENV` as `NAME/u`, so the shell itself has
+ *   it and a `claude` started by hand after `/exit` runs as the first one did;
+ * - a plain, non-startup variable is also typed in front of the pane's command
+ *   (`NAME=value … claude …`) so it beats anything the shell profile exports,
+ *   but only when its value is safe to type: bare, or bare plus spaces
+ *   (single-quoted). Any other value travels by `WSLENV` alone, because fish
+ *   reads `\'` and `\\` inside single quotes and the line editor acts on
+ *   control characters before the shell parses quotes. Secrets are never typed:
+ *   they would show on screen, stream to the relay and land in shell history.
+ *
+ * Known limit: a login shell that cannot parse `NAME=value command` (csh/tcsh,
+ * fish before 3.1, pwsh) cannot run the prefix form.
  *
  * Off WSL nothing here changes the environment or the command. Nothing here
- * logs, and no error message carries a value.
+ * logs, and no error message carries a value or a path.
  */
 
 export const PANE_ID_ENV = 'ADA_PANE_ID'
@@ -28,7 +35,8 @@ const NO_FLICKER_ENV = 'CLAUDE_CODE_NO_FLICKER'
 const CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
 /** Hooks key their reports on this id; anything outside the set is dropped rather than escaped. */
 const PANE_ID_RE = /^[A-Za-z0-9:._-]{1,128}$/
-const LINE_BREAK_OR_NUL_RE = /[\0\r\n]/
+/** C0 controls and DEL: readline and zle act on them while the line is still being typed. */
+const CONTROL_CHAR_RE = /[\x00-\x1F\x7F]/
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 /**
  * Values made only of these characters read the same to the shell unquoted.
@@ -36,13 +44,20 @@ const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
  * unquoted assignment value into a command path.
  */
 const BARE_VALUE_RE = /^[A-Za-z0-9_\/.:@%+,-]+$/
+/** The bare set plus space: typed single-quoted, which every POSIX shell and fish read alike. */
+const QUOTABLE_VALUE_RE = /^[A-Za-z0-9_\/.:@%+,\- ]+$/
+/**
+ * A program name zsh's `correct_all` may offer to "fix" (`claude` to
+ * `.claude`); quoted, it is left alone. No slash, tilde or quote.
+ */
+const BARE_PROGRAM_RE = /^[A-Za-z0-9_.+-]+$/
 
 export interface PaneVar {
   name: string
   value: string
   /** Never typed: it would show on screen, stream to the relay and land in shell history. */
   secret: boolean
-  /** Needed while the shell starts, before anything can be typed: always WSLENV. */
+  /** Needed while the shell starts, before anything can be typed: listed in WSLENV, never typed. */
   startup?: boolean
 }
 
@@ -89,7 +104,7 @@ function claudeVars(input: PaneVarsInput): PaneVar[] {
   if (input.kind !== 'claude') return []
   const vars: PaneVar[] = []
   if (input.fullscreen) vars.push(plainVar(NO_FLICKER_ENV, '1'))
-  if (input.workbenchFile && !LINE_BREAK_OR_NUL_RE.test(input.workbenchFile)) {
+  if (input.workbenchFile && !CONTROL_CHAR_RE.test(input.workbenchFile)) {
     vars.push(plainVar(WORKBENCH_ENV, input.workbenchFile))
   }
   if (PANE_ID_RE.test(input.paneId)) vars.push(plainVar(PANE_ID_ENV, input.paneId))
@@ -142,7 +157,7 @@ export function paneVars(input: PaneVarsInput): { vars: PaneVar[]; clear: string
 
 function assertSafeVars(vars: PaneVar[], clear: string[]): void {
   for (const paneVar of vars) {
-    if (!ENV_NAME_RE.test(paneVar.name) || LINE_BREAK_OR_NUL_RE.test(paneVar.value)) {
+    if (!ENV_NAME_RE.test(paneVar.name) || CONTROL_CHAR_RE.test(paneVar.value)) {
       throw new Error(`unsafe pane variable ${paneVar.name}`)
     }
   }
@@ -164,8 +179,10 @@ function takeInheritedWslenv(env: Record<string, string>): string {
   return values.join(':')
 }
 
-function travelsByWslenv(paneVar: PaneVar, hasCommand: boolean): boolean {
-  return paneVar.secret || paneVar.startup === true || !hasCommand
+/** Typed in front of the command as well as listed in WSLENV, so it wins over the shell profile. */
+function isTyped(paneVar: PaneVar): boolean {
+  if (paneVar.secret || paneVar.startup === true) return false
+  return QUOTABLE_VALUE_RE.test(paneVar.value)
 }
 
 function wslenvEntryName(entry: string): string {
@@ -202,31 +219,80 @@ function hasRealCommand(command: string | undefined): command is string {
 }
 
 /**
+ * The command's first word as the shell reads it, quotes and backslashes
+ * included: it ends at the first unquoted blank.
+ */
+function firstWord(command: string): string {
+  const line = command.trimStart()
+  let quote: string | null = null
+  let end = 0
+  for (; end < line.length; end++) {
+    const char = line[end]
+    if (quote) {
+      if (char === quote) quote = null
+      else if (char === '\\' && quote === '"') end++
+    } else if (char === "'" || char === '"') {
+      quote = char
+    } else if (char === '\\') {
+      end++
+    } else if (/\s/.test(char)) {
+      break
+    }
+  }
+  return line.slice(0, end)
+}
+
+/**
+ * `env` reads every leading word containing `=` as an assignment, quoted or
+ * not; with no program left it prints its whole environment, credentials
+ * included. So a prefixed line refuses such a program word outright.
+ */
+function assertProgramWordHasNoEquals(command: string): void {
+  if (firstWord(command).includes('=')) throw new Error('The CLI path may not contain "=" in WSL mode.')
+}
+
+/**
+ * `env` reads a leading `-` word as one of its own options, even once the
+ * shell has removed quotes from it, so the `env` form refuses it.
+ */
+function assertProgramWordIsNoOption(command: string): void {
+  if (/^['"\\]*-/.test(firstWord(command))) throw new Error('The CLI path may not start with "-" in WSL mode.')
+}
+
+/** `env … 'claude'`: quoting a bare program name keeps zsh's spelling correction quiet. */
+function quoteBareProgram(command: string): string {
+  const line = command.trimStart()
+  const program = firstWord(line)
+  if (!BARE_PROGRAM_RE.test(program)) return command
+  return shellQuote(program) + line.slice(program.length)
+}
+
+/**
  * `env -u` only when there is a name to clear: the plain prefix form keeps a
- * shell alias or function named `claude` working, which `env claude` would skip.
+ * shell alias or function named `claude` working, which `env claude` would
+ * skip (so only the `env` form quotes the program name).
  */
 function typedCommand(command: string, typedVars: PaneVar[], clear: string[]): string {
   const assignments = typedVars.map((paneVar) => `${paneVar.name}=${typedValue(paneVar.value)}`)
+  if (clear.length === 0 && assignments.length === 0) return command
+  assertProgramWordHasNoEquals(command)
   if (clear.length > 0) {
+    assertProgramWordIsNoOption(command)
     const unsets = clear.map((name) => `-u ${name}`)
-    return ['env', ...unsets, ...assignments, command].join(' ')
+    return ['env', ...unsets, ...assignments, quoteBareProgram(command)].join(' ')
   }
-  if (assignments.length > 0) return [...assignments, command].join(' ')
-  return command
+  return [...assignments, command].join(' ')
 }
 
 function buildWslLaunch(input: PaneLaunchInput): { env: Record<string, string>; command?: string } {
   assertSafeVars(input.vars, input.clear)
-  const hasCommand = hasRealCommand(input.command)
-  const sentVars = input.vars.filter((paneVar) => travelsByWslenv(paneVar, hasCommand))
-  const typedVars = input.vars.filter((paneVar) => !travelsByWslenv(paneVar, hasCommand))
-
   const env = { ...input.env }
   const inherited = takeInheritedWslenv(env)
-  const wslenv = mergeWslenv(inherited, sentVars.map((paneVar) => paneVar.name))
+  const wslenv = mergeWslenv(inherited, input.vars.map((paneVar) => paneVar.name))
   if (wslenv) env.WSLENV = wslenv
 
   if (!hasRealCommand(input.command)) return { env }
+  const typedVars = input.vars.filter(isTyped)
   return { env, command: typedCommand(input.command, typedVars, input.clear) }
 }
 

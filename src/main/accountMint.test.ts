@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AccountError,
   listAccounts,
@@ -23,6 +23,19 @@ import {
 } from './accountMint'
 import { setWslBridgeForTests, type WslBridge } from './accountsWsl'
 import { setProfileForTests } from './profile'
+import { setStoreDir } from './store'
+
+/** WSL mode as Settings has it; off unless a test turns it on. */
+const wslSetting = vi.hoisted(() => ({ enabled: false, distro: undefined as string | undefined }))
+
+vi.mock('./platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./platform')>()
+  return {
+    ...actual,
+    isWsl: () => wslSetting.enabled || actual.isWsl(),
+    wslDistro: () => (wslSetting.enabled ? wslSetting.distro : actual.wslDistro())
+  }
+})
 
 const FAKE_CODEC = {
   encrypt: (secret: string): string =>
@@ -38,11 +51,14 @@ let dir = ''
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ada-mint-'))
   setAccountsDir(dir)
+  setStoreDir(dir)
   setSecretCodec(FAKE_CODEC)
 })
 
 afterEach(() => {
   setSecretCodec(null)
+  wslSetting.enabled = false
+  wslSetting.distro = undefined
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -69,6 +85,37 @@ describe('the mint lifecycle', () => {
     expect(mintCommandFor('mint:deadbeefcafe', mint.configDir)).toBeNull()
     cancelMint(mint.ptyId)
     expect(mintCommandFor(mint.ptyId, mint.configDir)).toBeNull()
+  })
+
+  it('runs the CLI path from Settings when one is set', () => {
+    fs.writeFileSync(
+      path.join(dir, 'ada-settings.json'),
+      JSON.stringify({ cliPaths: { claude: ' /home/tester/.local/bin/claude ' } })
+    )
+    const mint = beginMint('Personal')
+    expect(mint.command).toBe('/home/tester/.local/bin/claude setup-token')
+    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
+      '/home/tester/.local/bin/claude setup-token'
+    )
+  })
+
+  it('quotes a CLI path with a space in it, as a pane command does', () => {
+    fs.writeFileSync(
+      path.join(dir, 'ada-settings.json'),
+      JSON.stringify({ cliPaths: { claude: '/home/tester/my tools/claude' } })
+    )
+    const mint = beginMint('Personal')
+    expect(mintCommandFor(mint.ptyId, mint.configDir)).toBe(
+      "'/home/tester/my tools/claude' setup-token"
+    )
+  })
+
+  it('runs plain claude when the CLI path is unset, blank or spans lines', () => {
+    expect(beginMint('Personal').command).toBe('claude setup-token')
+    for (const claude of ['   ', '/home/tester/claude\nrm -rf ~']) {
+      fs.writeFileSync(path.join(dir, 'ada-settings.json'), JSON.stringify({ cliPaths: { claude } }))
+      expect(beginMint('Personal').command).toBe('claude setup-token')
+    }
   })
 
   it('adopts the staging dir as the account config dir on completion', () => {
@@ -361,6 +408,24 @@ describe.skipIf(process.platform === 'win32')('the mint lifecycle in WSL mode', 
     expect(() => beginMint('Personal')).toThrow(AccountError)
     expect(() => beginMint('Personal')).toThrow(/WSL home could not be found/)
     sweepOrphanedMintDirs()
+  })
+
+  it('asks for a distro when WSL mode is on with none chosen', () => {
+    wslSetting.enabled = true
+    setWslBridgeForTests(null)
+    expect(() => beginMint('Personal')).toThrow(AccountError)
+    expect(() => beginMint('Personal')).toThrow(
+      'Choose a WSL distro in Settings > Terminal to use extra Claude accounts.'
+    )
+  })
+
+  it('keeps the missing-home message for a chosen distro', () => {
+    wslSetting.enabled = true
+    wslSetting.distro = 'Ubuntu'
+    setWslBridgeForTests(null)
+    expect(() => beginMint('Personal')).toThrow(
+      'The WSL home could not be found, so the sign-in cannot start.'
+    )
   })
 })
 

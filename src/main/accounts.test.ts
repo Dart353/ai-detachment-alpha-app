@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_ACCOUNT_ID } from '../shared/types'
 import {
   AccountError,
@@ -21,11 +21,24 @@ import {
   resolveAccountEnv,
   setAccountsDir,
   setSecretCodec,
+  userFacingAccountMessage,
   validateAddAccountInput,
   type AccountEnv
 } from './accounts'
 import { createWslStagingDir, setWslBridgeForTests, type WslBridge } from './accountsWsl'
 import { setProfileForTests } from './profile'
+
+/** WSL mode as Settings has it; off unless a test turns it on. */
+const wslSetting = vi.hoisted(() => ({ enabled: false, distro: undefined as string | undefined }))
+
+vi.mock('./platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./platform')>()
+  return {
+    ...actual,
+    isWsl: () => wslSetting.enabled || actual.isWsl(),
+    wslDistro: () => (wslSetting.enabled ? wslSetting.distro : actual.wslDistro())
+  }
+})
 
 /**
  * A stand-in for the OS keychain: reversible, and — the point of reversing the
@@ -52,6 +65,8 @@ beforeEach(() => {
 
 afterEach(() => {
   setSecretCodec(null)
+  wslSetting.enabled = false
+  wslSetting.distro = undefined
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -763,6 +778,32 @@ describe.skipIf(process.platform === 'win32')('accounts in WSL mode', () => {
       expect(fs.existsSync(path.join(dir, 'ada-accounts.json'))).toBe(false)
     })
 
+    it('asks for a distro when WSL mode is on with none chosen', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      wslSetting.enabled = true
+      setWslBridgeForTests(null)
+      const distroMessage = 'Choose a WSL distro in Settings > Terminal to use extra Claude accounts.'
+      expect(() => resolveAccountEnv(account.id)).toThrow(AccountError)
+      expect(() => resolveAccountEnv(account.id)).toThrow(distroMessage)
+      expect(() => addAccount({ label: 'Tester', backend: 'api-key', apiKey: API_KEY })).toThrow(
+        distroMessage
+      )
+      expect(listAccounts()).toHaveLength(2)
+    })
+
+    it('keeps the missing-home message for a chosen distro', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      wslSetting.enabled = true
+      wslSetting.distro = 'Ubuntu'
+      setWslBridgeForTests(null)
+      expect(() => resolveAccountEnv(account.id)).toThrow(
+        'The WSL home could not be found, so this Claude account cannot start.'
+      )
+      expect(() => addAccount({ label: 'Tester', backend: 'api-key', apiKey: API_KEY })).toThrow(
+        'The WSL home could not be found, so the account cannot be created.'
+      )
+    })
+
     it('reports an account that cannot be prepared as an AccountError', () => {
       const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
       setWslBridgeForTests({
@@ -772,6 +813,89 @@ describe.skipIf(process.platform === 'win32')('accounts in WSL mode', () => {
         }
       })
       expect(() => resolveAccountEnv(account.id)).toThrow(/could not be prepared inside WSL/)
+    })
+  })
+
+  describe('healing on spawn', () => {
+    it('runs no script on spawn after the startup reconcile healed the folder', () => {
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setWslBridgeForTests(fakeBridge())
+      reconcileAccountShares()
+      setAccountsDir(dir)
+      reconcileAccountShares()
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+
+      expect(scripts).toHaveLength(0)
+      expectNoSecretAnywhere()
+    })
+
+    it('heals once on the first spawn of a launch and not on the second', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      // A new launch: nothing healed in this process yet.
+      setAccountsDir(dir)
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      expect(scripts).toHaveLength(1)
+      expect(scripts[0]).toContain('mode=heal')
+
+      resolveAccountEnv(account.id)
+      expect(scripts).toHaveLength(1)
+      expectNoSecretAnywhere()
+    })
+
+    it('retries a failed heal on the next spawn', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      setAccountsDir(dir)
+      const base = fakeBridge()
+      let failNext = true
+      setWslBridgeForTests({
+        ...base,
+        run: (script) => {
+          if (failNext) {
+            failNext = false
+            scripts.push(script)
+            throw new Error('wsl.exe failed')
+          }
+          return base.run(script)
+        }
+      })
+      scripts = []
+
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+      resolveAccountEnv(account.id)
+
+      expect(scripts).toHaveLength(2)
+      expect(scripts.every((script) => script.includes('mode=heal'))).toBe(true)
+    })
+
+    it('seeds a missing .claude.json again, even when the heal is skipped', () => {
+      setWslBridgeForTests(fakeBridge())
+      const account = addAccount({ label: 'Work', backend: 'api-key', apiKey: API_KEY })
+      const seedFile = path.join(wslRoot(), account.id, '.claude.json')
+      expect(fs.existsSync(seedFile)).toBe(true)
+      fs.rmSync(seedFile)
+      scripts = []
+
+      expect(resolveAccountEnv(account.id)).toEqual({
+        configDir: path.join(wslRoot(), account.id),
+        apiKey: API_KEY
+      })
+
+      expect(scripts).toHaveLength(0)
+      const seeded = JSON.parse(fs.readFileSync(seedFile, 'utf8')) as {
+        hasCompletedOnboarding?: boolean
+        theme?: string
+      }
+      expect(seeded).toMatchObject({ hasCompletedOnboarding: true, theme: 'dark' })
+      expect(fs.readFileSync(seedFile, 'utf8')).not.toContain(API_KEY)
+      expectNoSecretAnywhere()
     })
   })
 
@@ -871,5 +995,13 @@ describe.skipIf(process.platform === 'win32')('accounts in WSL mode with host pa
     expect(fs.lstatSync(path.join(linuxDir, 'skills')).isSymbolicLink()).toBe(true)
     const sharedSkills = path.join(home, '.claude', 'skills')
     expect(fs.readlinkSync(path.join(linuxDir, 'skills'))).toBe(sharedSkills)
+  })
+})
+
+describe('userFacingAccountMessage', () => {
+  it('passes an AccountError message and nothing else', () => {
+    expect(userFacingAccountMessage(new AccountError('Choose a distro.'))).toBe('Choose a distro.')
+    expect(userFacingAccountMessage(new Error('EACCES: /home/tester/.ada'))).toBeNull()
+    expect(userFacingAccountMessage('sk-ant-api03-fake')).toBeNull()
   })
 })

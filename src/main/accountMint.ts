@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { shellQuote } from '../shared/shellQuote'
 import type { ClaudeAccount, PendingMint } from '../shared/types'
 import {
   AccountError,
@@ -8,7 +9,8 @@ import {
   addAccountFromMint,
   CLAUDE_SETUP_TOKEN_PREFIX,
   findAccount,
-  replaceAccountOauthToken
+  replaceAccountOauthToken,
+  wslUnavailableError
 } from './accounts'
 import {
   createWslStagingDir,
@@ -19,6 +21,7 @@ import {
   wslRootNames,
   type WslBridge
 } from './accountsWsl'
+import { loadSettings } from './store'
 
 /**
  * The subscription-account mint flow.
@@ -53,6 +56,9 @@ const MINT_DIR_PREFIX = '.mint-'
  * the sweep there only removes a staging dir no sign-in can still be using.
  */
 const WSL_ORPHAN_AGE_MS = 24 * 60 * 60 * 1000
+
+/** A CLI path with one of these in it would end the typed line early; it is ignored. */
+const UNSAFE_CLI_PATH_CHARS_RE = /[\0\r\n]/
 
 const AUTO_CAPTURE_TOKEN_LENGTH = 80
 const AUTO_CAPTURE_BODY_LENGTH = AUTO_CAPTURE_TOKEN_LENGTH - CLAUDE_SETUP_TOKEN_PREFIX.length
@@ -98,14 +104,30 @@ export function beginMint(label: string, replaceAccountId?: string): PendingMint
     configDir,
     ...(wslDir ? { wslDir } : {}),
     ...(replaceAccountId ? { replaceAccountId } : {}),
-    // Main-supplied, so nothing user-typed ever reaches the shell this way.
-    command: 'claude setup-token',
+    // Main-supplied, so nothing the renderer sends ever reaches the shell this way.
+    command: mintCommand(),
     scanner: createOauthTokenScanner(),
     captured: false,
     done: false
   }
   pending.set(ptyId, mint)
   return publicMint(mint)
+}
+
+/**
+ * `claude setup-token`, run by the binary Settings > CLI path names when it is
+ * set. In WSL mode the command is typed after `env -u …`, which skips shell
+ * aliases and functions, so a `claude` that is only an alias needs the path.
+ */
+function mintCommand(): string {
+  return `${claudeBinary()} setup-token`
+}
+
+/** The command word for `claude`, built as the renderer's `launch.ts` builds a pane's. */
+function claudeBinary(): string {
+  const cliPath = (loadSettings().cliPaths?.claude ?? '').trim()
+  if (!cliPath || UNSAFE_CLI_PATH_CHARS_RE.test(cliPath)) return 'claude'
+  return /\s/.test(cliPath) ? shellQuote(cliPath) : cliPath
 }
 
 /** Make the staging dir for one sign-in: in the distro in WSL mode, else under userData. */
@@ -117,7 +139,7 @@ function createStagingDir(nonce: string): { configDir: string; wslDir?: string }
   }
   const bridge = wslBridge()
   if (bridge === null) {
-    throw new AccountError('The WSL home could not be found, so the sign-in cannot start.')
+    throw wslUnavailableError('The WSL home could not be found, so the sign-in cannot start.')
   }
   let wslDir: string
   try {

@@ -18,7 +18,7 @@ import {
   wslRootNames,
   type WslBridge
 } from './accountsWsl'
-import { claudeDir } from './platform'
+import { claudeDir, isWsl, wslDistro } from './platform'
 import { mayWrite } from './profile'
 
 /**
@@ -52,6 +52,10 @@ const MINT_DIR_PREFIX = '.mint-'
 const WSL_HOME_MISSING_FOR_CREATE =
   'The WSL home could not be found, so the account cannot be created.'
 const WSL_FOLDER_FAILED = 'The account folder could not be created inside WSL.'
+const WSL_HOME_MISSING_FOR_SPAWN =
+  'The WSL home could not be found, so this Claude account cannot start.'
+const WSL_DISTRO_NOT_CHOSEN =
+  'Choose a WSL distro in Settings > Terminal to use extra Claude accounts.'
 /** How many folder names an account tries in the distro before giving up. */
 const MAX_WSL_FOLDER_ATTEMPTS = 50
 const UNSAFE_PATH_CHARS_RE = /[\0\r\n]/
@@ -63,6 +67,21 @@ const UNSAFE_PATH_CHARS_RE = /[\0\r\n]/
  */
 export class AccountError extends Error {
   override name = 'AccountError'
+}
+
+/** The message of a failure written for the user, or null for anything else. */
+export function userFacingAccountMessage(error: unknown): string | null {
+  return error instanceof AccountError ? error.message : null
+}
+
+/**
+ * Why there is no WSL bridge, for the user. With WSL mode on and no distro
+ * chosen there is never one, so the fix is in Settings; otherwise the chosen
+ * distro's home could not be found and `homeMissingMessage` says so.
+ */
+export function wslUnavailableError(homeMissingMessage: string): AccountError {
+  const distroNotChosen = isWsl() && !wslDistro()
+  return new AccountError(distroNotChosen ? WSL_DISTRO_NOT_CHOSEN : homeMissingMessage)
 }
 
 /* === persistence ========================================================== */
@@ -97,11 +116,24 @@ const STORE_FILE = 'ada-accounts.json'
 let overrideDir: string | null = null
 
 /**
+ * Account folders in a distro already healed (or prepared) by this process,
+ * keyed by distro and Linux folder, so a pane spawn skips the blocking
+ * `wsl.exe` heal the startup reconcile already ran. A failed heal is never
+ * recorded, so the next spawn retries it.
+ */
+const healedWslDirs = new Set<string>()
+
+function healedKey(bridge: WslBridge, dir: string): string {
+  return `${bridge.distro}\0${dir}`
+}
+
+/**
  * Point account persistence somewhere else — the unit tests use a temp dir.
  * Set before the first read/write so nothing lands in the real profile.
  */
 export function setAccountsDir(dir: string): void {
   overrideDir = dir
+  healedWslDirs.clear()
 }
 
 function userDataDir(): string {
@@ -423,7 +455,7 @@ function wslStagingDirFor(stagingDir: string): string {
 function requireWslRoot(message: string): { bridge: WslBridge; root: string } {
   const bridge = wslBridge()
   const root = bridge === null ? null : wslAccountsRoot(bridge)
-  if (bridge === null || root === null) throw new AccountError(message)
+  if (bridge === null || root === null) throw wslUnavailableError(message)
   return { bridge, root }
 }
 
@@ -595,10 +627,17 @@ function createWslAccountDirOrFail(bridge: WslBridge, dir: string): boolean {
 function linkAndSeedWslAccountDir(bridge: WslBridge, dir: string): void {
   try {
     ensureWslAccountDir(bridge, dir, 'adopt')
+    healedWslDirs.add(healedKey(bridge, dir))
   } catch {
     // Finished by the spawn-time heal.
   }
   seedWslAccount(bridge, dir)
+}
+
+/** Heal an account folder in the distro, remembering a success; throws on failure. */
+function healWslAccountDir(bridge: WslBridge, dir: string): void {
+  ensureWslAccountDir(bridge, dir, 'heal')
+  healedWslDirs.add(healedKey(bridge, dir))
 }
 
 /** Onboarding pre-answered and theme carried over from the WSL `~/.claude.json`, as natively. */
@@ -732,22 +771,24 @@ function readyNativeAccountDir(account: StoredAccount): string {
  */
 function readyWslAccountDir(store: AccountStore, account: StoredAccount): string {
   const bridge = wslBridge()
-  if (bridge === null) {
-    throw new AccountError('The WSL home could not be found, so this Claude account cannot start.')
-  }
-  const alreadyPrepared = wslPreparedDir(bridge, account) !== null
+  if (bridge === null) throw wslUnavailableError(WSL_HOME_MISSING_FOR_SPAWN)
   let dir: string
   try {
     dir = prepareWslAccountIfNeeded(bridge, store, account)
   } catch {
     throw new AccountError(`Claude account ${account.label} could not be prepared inside WSL.`)
   }
-  if (alreadyPrepared) {
+  if (!healedWslDirs.has(healedKey(bridge, dir))) {
     try {
-      ensureWslAccountDir(bridge, dir, 'heal')
+      healWslAccountDir(bridge, dir)
     } catch {
       // A missed heal only costs a shared piece until the next spawn.
     }
+  }
+  // A cheap check over the share, so it runs even when the heal is skipped:
+  // a folder whose `.claude.json` went missing would show the first-run screens.
+  if (!fs.existsSync(path.join(bridge.toHost(dir), '.claude.json'))) {
+    seedWslAccount(bridge, dir)
   }
   return dir
 }
@@ -1036,7 +1077,7 @@ function reconcileWslAccounts(): void {
         prepareWslAccount(bridge, account)
         changed = true
       } else {
-        ensureWslAccountDir(bridge, preparedDir, 'heal')
+        healWslAccountDir(bridge, preparedDir)
       }
     } catch {
       // Retried on this account's next pane spawn.

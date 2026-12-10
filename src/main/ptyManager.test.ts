@@ -388,7 +388,7 @@ describe('PtyManager pane environment in WSL mode', () => {
     expect(calls[0].args).toEqual(['-d', 'TestDistro', '--cd', '/home/tester/proj'])
   })
 
-  it('types plain variables and lists secrets and startup variables in WSLENV', () => {
+  it('types plain variables and lists every variable in WSLENV', () => {
     wsl.on = true
     stubInheritedEnv()
     const { manager, spawned, calls } = managerWithFakes({
@@ -402,15 +402,59 @@ describe('PtyManager pane environment in WSL mode', () => {
 
     const typed = typedAfterPrompt(spawned[0]) ?? ''
     expect(typed.startsWith('env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ')).toBe(true)
-    expect(typed.endsWith(` ${RESUME_COMMAND}\r`)).toBe(true)
+    expect(typed.endsWith(" 'claude' --resume 0123abcd-ef\r")).toBe(true)
     expect(typed).toContain('CLAUDE_CONFIG_DIR=/home/tester/.ada/accounts/claude/work')
-    expect(typed).toContain('ADA_PANE_ID=')
+    expect(typed).toContain('ADA_PANE_ID=pane-1')
     expect(typed).not.toContain(FAKE_OAUTH_TOKEN)
 
     const entries = wslenvEntries(calls[0].options.env)
-    for (const entry of ['FOO/p', 'CLAUDE_CODE_OAUTH_TOKEN/u', 'TERM/u', 'DISABLE_AUTO_UPDATE/u']) {
+    for (const entry of [
+      'FOO/p',
+      'TERM/u',
+      'DISABLE_AUTO_UPDATE/u',
+      'CLAUDE_CODE_NO_FLICKER/u',
+      'ADA_WORKBENCH/u',
+      'ADA_PANE_ID/u',
+      'CLAUDE_CONFIG_DIR/u',
+      'CLAUDE_CODE_OAUTH_TOKEN/u'
+    ]) {
       expect(entries.filter((listed) => listed === entry), entry).toHaveLength(1)
     }
+  })
+
+  it('types an API-key account\'s config dir and lists its key in WSLENV without typing it', () => {
+    wsl.on = true
+    stubInheritedEnv()
+    const accountKey = 'sk-ant-api03-' + 'c'.repeat(40)
+    const configDir = '/home/tester/.ada/accounts/claude/key'
+    const { manager, spawned, calls } = managerWithFakes({ accountEnv: () => ({ configDir, apiKey: accountKey }) })
+    manager.spawn({ ...claudePane, accountId: 'key' }, () => undefined, () => undefined)
+
+    const typed = typedAfterPrompt(spawned[0]) ?? ''
+    expect(typed.startsWith('env -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ')).toBe(true)
+    expect(typed).toContain(` CLAUDE_CONFIG_DIR=${configDir} `)
+    expect(typed).not.toContain(accountKey)
+    expect(typed).not.toContain(FAKE_API_KEY)
+    expect(typed).not.toContain('ANTHROPIC_API_KEY')
+
+    const env = calls[0].options.env
+    expect(env.ANTHROPIC_API_KEY).toBe(accountKey)
+    const entries = wslenvEntries(env)
+    expect(entries.filter((listed) => listed === 'ANTHROPIC_API_KEY/u')).toHaveLength(1)
+    expect(entries.filter((listed) => listed === 'CLAUDE_CONFIG_DIR/u')).toHaveLength(1)
+  })
+
+  it('types a Claude pane\'s workbench file and lists it in WSLENV', () => {
+    wsl.on = true
+    stubInheritedEnv()
+    const { manager, spawned, calls } = managerWithFakes()
+    manager.spawn({ ...claudePane, workbenchFile: WORKBENCH_FILE }, () => undefined, () => undefined)
+
+    const typed = typedAfterPrompt(spawned[0]) ?? ''
+    expect(typed).toBe(`CLAUDE_CODE_NO_FLICKER=1 ADA_WORKBENCH=${WORKBENCH_FILE} ADA_PANE_ID=pane-1 claude\r`)
+    const env = calls[0].options.env
+    expect(env.ADA_WORKBENCH).toBe(WORKBENCH_FILE)
+    expect(wslenvEntries(env).filter((listed) => listed === 'ADA_WORKBENCH/u')).toHaveLength(1)
   })
 
   it('types the mint run\'s staging folder and clears every credential', () => {
@@ -430,7 +474,7 @@ describe('PtyManager pane environment in WSL mode', () => {
 
     expect(typedAfterPrompt(spawned[0])).toBe(
       'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
-        'CLAUDE_CONFIG_DIR=/home/tester/.ada/accounts/claude/.mint-abc claude setup-token\r'
+        "CLAUDE_CONFIG_DIR=/home/tester/.ada/accounts/claude/.mint-abc 'claude' setup-token\r"
     )
   })
 

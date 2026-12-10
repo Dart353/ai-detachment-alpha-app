@@ -1,7 +1,7 @@
 import { app, ipcMain, type WebContents } from 'electron'
 import { CH } from '../../shared/ipc'
 import type { PtyDataEvent, PtyExitEvent, SpawnOpts } from '../../shared/types'
-import { mintCommandFor, resolveAccountEnv } from '../accounts'
+import { mintCommandFor, resolveAccountEnv, userFacingAccountMessage } from '../accounts'
 import { feedMintOutput, mintEnvDirFor } from '../accountMint'
 import { log } from '../log'
 import { paneTap } from '../paneTap'
@@ -20,6 +20,23 @@ const ptyOwners = new Map<string, WebContents>()
 
 /** Windows already wired to a teardown listener, so we add it only once. */
 const watchedOwners = new WeakSet<WebContents>()
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS_RE = /[\x00-\x1f\x7f]/g
+
+/**
+ * Tell the pane why its spawn was refused, as a dim line of its own output.
+ * Only an AccountError's message is ever sent: it is written for the user and
+ * carries no path or credential. Anything else stays in the log.
+ */
+function sendRefusalReason(sender: WebContents, id: string, error: unknown): void {
+  const message = userFacingAccountMessage(error)
+  if (message === null || sender.isDestroyed()) return
+  // An account label is woven into some messages; it must not drive the terminal.
+  const printable = message.replace(CONTROL_CHARS_RE, ' ')
+  const reason: PtyDataEvent = { id, data: `\r\n\x1b[90m[${printable}]\x1b[0m` }
+  sender.send(CH.ptyData, reason)
+}
 
 function sendPtyEvent(id: string, channel: string, payload: PtyDataEvent | PtyExitEvent): void {
   const owner = ptyOwners.get(id)
@@ -98,11 +115,13 @@ export function registerPtyIpc(ctx: IpcCtx): void {
         }
       )
     } catch (err) {
-      // A pane bound to an account whose credential can no longer be read fails
-      // here. Report it as a refused spawn rather than an opaque IPC rejection,
-      // and never echo the reason — it can name paths — back to the renderer.
+      // A pane bound to an account whose credential can no longer be read, or
+      // whose WSL folder cannot be had, fails here. Report it as a refused spawn
+      // rather than an opaque IPC rejection. Only an AccountError's message
+      // reaches the pane; any other reason can name paths and stays in the log.
       ptyOwners.delete(opts.id)
       log.warn('pty spawn failed:', err instanceof Error ? err.message : String(err))
+      sendRefusalReason(event.sender, opts.id, err)
       return false
     }
     return true

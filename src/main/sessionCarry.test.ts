@@ -257,6 +257,125 @@ describe('copySessionIfMissing', () => {
   })
 })
 
+describe('placing the transcript', () => {
+  const realCopyFile = fs.promises.copyFile.bind(fs.promises)
+  const realLink = fs.promises.link.bind(fs.promises)
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function tempTranscript(): string {
+    return `${destinationTranscript()}.${process.pid}.tmp`
+  }
+
+  function failWith(code: string): NodeJS.ErrnoException {
+    return Object.assign(new Error(code), { code })
+  }
+
+  it('leaves no transcript when the copy stops midway', async () => {
+    writeFile(sourceTranscript(), '{"line":1}\n{"line":2}\n')
+    vi.spyOn(fs.promises, 'copyFile').mockImplementation(async (from, to) => {
+      await fs.promises.writeFile(to, '{"line":1}\n{"li')
+      throw failWith('EIO')
+    })
+
+    expect(await carry()).toBe(false)
+
+    expect(isPresent(destinationTranscript())).toBe(false)
+    expect(read(sourceTranscript())).toBe('{"line":1}\n{"line":2}\n')
+    expectNoTempFiles()
+  })
+
+  it('leaves no transcript when placing it fails both ways', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    vi.spyOn(fs.promises, 'link').mockRejectedValue(failWith('EPERM'))
+    vi.spyOn(fs.promises, 'rename').mockRejectedValue(failWith('EIO'))
+
+    expect(await carry()).toBe(false)
+
+    expect(isPresent(destinationTranscript())).toBe(false)
+    expectNoTempFiles()
+  })
+
+  it('keeps a transcript placed meanwhile, whatever it holds', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    vi.spyOn(fs.promises, 'link').mockImplementation(async (from, to) => {
+      writeFile(String(to), 'placed meanwhile\n')
+      return realLink(from, to)
+    })
+
+    expect(await carry()).toBe(true)
+
+    expect(read(destinationTranscript())).toBe('placed meanwhile\n')
+    expect(read(sourceTranscript())).toBe('source\n')
+    expectNoTempFiles()
+  })
+
+  it('places the transcript by rename where hard links are not supported', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    vi.spyOn(fs.promises, 'link').mockRejectedValue(failWith('EPERM'))
+
+    expect(await carry()).toBe(true)
+
+    expect(read(destinationTranscript())).toBe('source\n')
+    expect(read(sourceTranscript())).toBe('source\n')
+    expectNoTempFiles()
+  })
+
+  it('does not rename over a transcript placed meanwhile where hard links are not supported', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    vi.spyOn(fs.promises, 'link').mockImplementation(async (_from, to) => {
+      writeFile(String(to), 'placed meanwhile\n')
+      throw failWith('EPERM')
+    })
+    const rename = vi.spyOn(fs.promises, 'rename')
+
+    expect(await carry()).toBe(true)
+
+    expect(read(destinationTranscript())).toBe('placed meanwhile\n')
+    expect(rename).not.toHaveBeenCalled()
+    expectNoTempFiles()
+  })
+
+  it('replaces a stale temp file without writing through it', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    const unrelated = path.join(dir, 'unrelated.txt')
+    writeFile(unrelated, 'unrelated\n')
+    // A crashed run can leave the temp file as a hard link to another file.
+    fs.mkdirSync(path.dirname(tempTranscript()), { recursive: true })
+    fs.linkSync(unrelated, tempTranscript())
+
+    expect(await carry()).toBe(true)
+
+    expect(read(destinationTranscript())).toBe('source\n')
+    expect(read(unrelated)).toBe('unrelated\n')
+    expectNoTempFiles()
+  })
+
+  it('never counts a stale temp file as the transcript', () => {
+    writeFile(tempTranscript(), 'half a transcript')
+
+    expect(transcriptsNamed(SESSION_ID)).toEqual([])
+    expect(path.basename(tempTranscript()).endsWith('.jsonl')).toBe(false)
+  })
+
+  it('copies the source to the temp file once, then links it into place', async () => {
+    writeFile(sourceTranscript(), 'source\n')
+    const copyFile = vi.spyOn(fs.promises, 'copyFile').mockImplementation(realCopyFile)
+    const link = vi.spyOn(fs.promises, 'link')
+
+    expect(await carry()).toBe(true)
+
+    expect(copyFile.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      [sourceTranscript(), tempTranscript()]
+    ])
+    expect(link.mock.calls).toEqual([[tempTranscript(), destinationTranscript()]])
+    expect(read(destinationTranscript())).toBe('source\n')
+    expectNoTempFiles()
+  })
+})
+
 describe('transcriptReadyForResume off WSL', () => {
   beforeEach(() => {
     // The default projects root follows the home folder; point it into the temp dir
@@ -374,6 +493,37 @@ describe('transcriptReadyForResume in WSL mode', () => {
     expect(await transcriptReadyForResume(SHARE_CWD, SESSION_ID, ACCOUNT_ID)).toBe(false)
 
     expect(fs.existsSync(accountProjects)).toBe(false)
+  })
+
+  it('makes a second caller wait for the copy in flight, and both see the complete file', async () => {
+    const realLink = fs.promises.link.bind(fs.promises)
+    let releaseLink = (): void => {}
+    const linkGate = new Promise<void>((resolve) => {
+      releaseLink = resolve
+    })
+    const copyFile = vi.spyOn(fs.promises, 'copyFile')
+    vi.spyOn(fs.promises, 'link').mockImplementation(async (from, to) => {
+      await linkGate
+      return realLink(from, to)
+    })
+
+    const first = transcriptReadyForResume(SHARE_CWD, SESSION_ID, ACCOUNT_ID)
+    let secondAnswered = false
+    const second = transcriptReadyForResume(SHARE_CWD, SESSION_ID, ACCOUNT_ID).then((ready) => {
+      secondAnswered = true
+      return ready
+    })
+    await vi.waitFor(() => expect(copyFile).toHaveBeenCalled())
+    expect(secondAnswered).toBe(false)
+    expect(isPresent(accountTranscript())).toBe(false)
+
+    releaseLink()
+    expect(await Promise.all([first, second])).toEqual([true, true])
+
+    expect(read(accountTranscript())).toBe('older session\n')
+    expect(copyFile).toHaveBeenCalledTimes(1)
+    expectNoTempFiles()
+    vi.restoreAllMocks()
   })
 
   it('looks again after preparing the folder, and copies nothing when it is already there', async () => {

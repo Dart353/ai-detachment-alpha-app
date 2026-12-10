@@ -17,6 +17,20 @@ import { DEFAULT_ACCOUNT_ID } from '../shared/types'
  * session is copied across. The source is only ever read: nothing is moved,
  * overwritten or deleted. The copy is async so a large session never blocks the
  * main process.
+ *
+ * The transcript is copied to a temp file beside it first and only then placed,
+ * with a hard link (or, where links are not supported, a rename): either way the
+ * `.jsonl` appears complete in one step and never replaces one already there. A
+ * run that stops midway leaves at most a temp file, which does not end in `.jsonl`
+ * and is removed before the next copy.
+ *
+ * This is a safety net. Before this fix WSL extra-account panes never recorded a
+ * session id (the watcher looked for their transcripts in the Windows folder), so
+ * in practice there are few or no older sessions to carry.
+ *
+ * Known limit, not handled here: a carried transcript has a fresh birth time, so
+ * an idle sibling pane of the same account in the same folder could claim it when
+ * the watcher resolves transcripts by time.
  */
 
 // Both values arrive from the renderer; these shapes keep them single path segments.
@@ -38,6 +52,16 @@ interface SessionPaths {
 async function exists(file: string): Promise<boolean> {
   try {
     await fs.promises.access(file)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Anything at that path, even a link that points nowhere. */
+async function isPresent(file: string): Promise<boolean> {
+  try {
+    await fs.promises.lstat(file)
     return true
   } catch {
     return false
@@ -84,13 +108,30 @@ async function copySessionFolder(source: string, destination: string): Promise<v
   })
 }
 
-/** Place the transcript without ever replacing one; one placed meanwhile counts as success. */
+/**
+ * Without hard links there is no step that both appears at once and refuses to
+ * replace, so the last look narrows the gap to the rename itself.
+ */
+async function renameUnlessPresent(tempTranscript: string, destinationTranscript: string): Promise<void> {
+  if (await isPresent(destinationTranscript)) return
+  await fs.promises.rename(tempTranscript, destinationTranscript)
+}
+
+/**
+ * Place the complete temp copy in one step without ever replacing a transcript;
+ * one placed meanwhile (EEXIST) is kept and counts as success.
+ */
 async function placeTranscript(tempTranscript: string, destinationTranscript: string): Promise<void> {
   try {
-    await fs.promises.copyFile(tempTranscript, destinationTranscript, fs.constants.COPYFILE_EXCL)
+    await fs.promises.link(tempTranscript, destinationTranscript)
   } catch (error) {
-    if (errorCode(error) !== 'EEXIST') throw error
+    if (errorCode(error) === 'EEXIST') return
+    await renameUnlessPresent(tempTranscript, destinationTranscript)
   }
+}
+
+function destinationTranscriptPath(toRoot: string, encodedCwd: string, sessionId: string): string {
+  return path.join(toRoot, encodedCwd, sessionId + '.jsonl')
 }
 
 async function carrySession(paths: SessionPaths): Promise<boolean> {
@@ -102,6 +143,9 @@ async function carrySession(paths: SessionPaths): Promise<boolean> {
   try {
     await fs.promises.mkdir(path.dirname(paths.destinationTranscript), { recursive: true })
     await copySessionFolder(paths.sourceSessionFolder, paths.destinationSessionFolder)
+    // A temp file left by a run that stopped midway may be a hard link to a placed
+    // transcript: remove it rather than write through it.
+    await fs.promises.rm(tempTranscript, { force: true })
     // The transcript is placed last, so a copy that stops early never looks resumable.
     await fs.promises.copyFile(paths.sourceTranscript, tempTranscript)
     await placeTranscript(tempTranscript, paths.destinationTranscript)
@@ -111,6 +155,11 @@ async function carrySession(paths: SessionPaths): Promise<boolean> {
     await removeQuietly(tempTranscript)
   }
   return exists(paths.destinationTranscript)
+}
+
+/** The copy running for this destination transcript, if one is. */
+export function copyInFlight(destinationTranscript: string): Promise<boolean> | undefined {
+  return copiesInFlight.get(destinationTranscript)
 }
 
 /** Copy one session from one projects root to another. True when the transcript is at the destination afterwards. */
@@ -128,7 +177,7 @@ export function copySessionIfMissing(input: {
     fromRoot,
     toRoot,
     sourceTranscript: path.join(fromRoot, encodedCwd, sessionId + '.jsonl'),
-    destinationTranscript: path.join(toRoot, encodedCwd, sessionId + '.jsonl'),
+    destinationTranscript: destinationTranscriptPath(toRoot, encodedCwd, sessionId),
     sourceSessionFolder: path.join(fromRoot, encodedCwd, sessionId),
     destinationSessionFolder: path.join(toRoot, encodedCwd, sessionId)
   }
@@ -153,12 +202,18 @@ export async function transcriptReadyForResume(
   // Prepare first: an account not yet moved into the distro still reports its old
   // folder, and a transcript found there is not one its pane would resume.
   if (!ensureAccountFolder(accountId)) return false
-  if (transcriptExists(cwd, sessionId, accountId)) return true
   const toRoot = accountProjectsRoot(accountId)
+  const encodedCwd = encodeCwd(wslShareToLinux(cwd))
+  // A copy still running is not a transcript yet: wait for it before looking.
+  const pending =
+    toRoot === undefined
+      ? undefined
+      : copyInFlight(destinationTranscriptPath(toRoot, encodedCwd, sessionId))
+  if (pending) await pending
+  if (transcriptExists(cwd, sessionId, accountId)) return true
   if (toRoot === undefined) return false
   if (!mayWrite(toRoot)) return false
   // Without the WSL home, projectsRoot() would be the Windows one: never read from it.
   if (wslHomeDir() === null) return false
-  const encodedCwd = encodeCwd(wslShareToLinux(cwd))
   return copySessionIfMissing({ fromRoot: projectsRoot(), toRoot, encodedCwd, sessionId })
 }

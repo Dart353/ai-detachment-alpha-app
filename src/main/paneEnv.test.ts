@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { shellQuote } from '../shared/shellQuote'
 import type { PaneKind } from '../shared/types'
 import type { AccountEnv } from './accounts'
 import { buildPaneLaunch, paneVars, type PaneVar, type PaneVarsInput } from './paneEnv'
@@ -117,14 +116,65 @@ function isTyped(command: string | undefined, name: string): boolean {
   return command.split(' ').some((word) => word.startsWith(`${name}=`))
 }
 
-/** The assignment as it must appear in the typed line: bare when safe, single-quoted otherwise. */
-function expectedAssignment(paneVar: PaneVar): string {
-  const bare = /^[A-Za-z0-9_\/.:@%+,-]+$/.test(paneVar.value)
-  return `${paneVar.name}=${bare ? paneVar.value : shellQuote(paneVar.value)}`
+/** What the test expects ADA to set for a pane, worked out from the case input alone. */
+interface ExpectedVar {
+  name: string
+  value: string
+  secret: boolean
+  startup: boolean
 }
 
-function typesAssignment(command: string, assignment: string): boolean {
-  return command.startsWith(`${assignment} `) || command.includes(` ${assignment} `)
+function expectedVars(input: PaneVarsInput): ExpectedVar[] {
+  const plain = (name: string, value: string): ExpectedVar => ({ name, value, secret: false, startup: false })
+  const expected: ExpectedVar[] = [
+    { name: 'TERM', value: 'xterm-256color', secret: false, startup: true },
+    { name: 'DISABLE_AUTO_UPDATE', value: 'true', secret: false, startup: true }
+  ]
+  if (input.kind === 'claude') {
+    if (input.fullscreen) expected.push(plain('CLAUDE_CODE_NO_FLICKER', '1'))
+    if (input.workbenchFile) expected.push(plain('ADA_WORKBENCH', input.workbenchFile))
+    expected.push(plain('ADA_PANE_ID', input.paneId))
+  }
+  const account = input.account
+  if (account?.configDir) expected.push(plain('CLAUDE_CONFIG_DIR', account.configDir))
+  if (account?.apiKey) expected.push({ name: 'ANTHROPIC_API_KEY', value: account.apiKey, secret: true, startup: false })
+  if (account?.oauthToken) {
+    expected.push({ name: 'CLAUDE_CODE_OAUTH_TOKEN', value: account.oauthToken, secret: true, startup: false })
+  }
+  return expected
+}
+
+type AccountKind = 'default' | 'subscription' | 'apiKey' | 'configDirOnly'
+
+function accountKind(account: AccountEnv | undefined): AccountKind {
+  if (!account) return 'default'
+  if (account.oauthToken) return 'subscription'
+  if (account.apiKey) return 'apiKey'
+  return 'configDirOnly'
+}
+
+/** The credentials a pane must not inherit, by the kind of account it runs under. */
+const CLEARED_CREDENTIALS: Record<AccountKind, string[]> = {
+  default: [],
+  subscription: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'],
+  apiKey: ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'],
+  configDirOnly: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']
+}
+
+function expectedClear(input: PaneVarsInput): string[] {
+  const flicker = input.kind === 'claude' && !input.fullscreen ? ['CLAUDE_CODE_NO_FLICKER'] : []
+  return [...CLEARED_CREDENTIALS[accountKind(input.account)], ...flicker]
+}
+
+/** The line the test expects typed: env form quotes the bare `claude` word, the plain prefix form does not. */
+function expectedTypedLine(input: PaneVarsInput, command: string): string {
+  const clear = expectedClear(input)
+  const assignments = expectedVars(input)
+    .filter((expected) => !expected.secret && !expected.startup)
+    .map((expected) => `${expected.name}=${expected.value}`)
+  if (clear.length === 0) return [...assignments, command].join(' ')
+  const program = command.replace(/^claude(?= |$)/, `'claude'`)
+  return ['env', ...clear.map((name) => `-u ${name}`), ...assignments, program].join(' ')
 }
 
 function typedUnsets(command: string | undefined): string[] {
@@ -148,9 +198,13 @@ function subscriptionClaudeVars(overrides: Partial<PaneVarsInput> = {}) {
   })
 }
 
-function wslCommand(varsInput: PaneVarsInput, command: string): string | undefined {
+function wslLaunch(varsInput: PaneVarsInput, command: string) {
   const { vars, clear } = paneVars(varsInput)
-  return buildPaneLaunch({ wsl: true, env: childEnv(vars, clear), vars, clear, command }).command
+  return buildPaneLaunch({ wsl: true, env: childEnv(vars, clear), vars, clear, command })
+}
+
+function wslCommand(varsInput: PaneVarsInput, command: string): string | undefined {
+  return wslLaunch(varsInput, command).command
 }
 
 describe('paneVars', () => {
@@ -217,6 +271,18 @@ describe('paneVars', () => {
     expect(vars.map((paneVar) => paneVar.name)).toEqual(['TERM', 'DISABLE_AUTO_UPDATE', 'CLAUDE_CODE_NO_FLICKER'])
   })
 
+  it.each([
+    ['NAK', `${HOME}/a\x15b.html`],
+    ['ESC', `${HOME}/a\x1bb.html`],
+    ['DEL', `${HOME}/a\x7fb.html`]
+  ])('drops a workbench file with the control character %s, so a WSL pane still launches', (_label, workbenchFile) => {
+    const { vars, clear } = paneVars({ wsl: true, kind: 'claude', paneId: 'p1', fullscreen: true, workbenchFile })
+    expect(vars.some((paneVar) => paneVar.name === 'ADA_WORKBENCH')).toBe(false)
+    const result = buildPaneLaunch({ wsl: true, env: childEnv(vars, clear), vars, clear, command: 'claude' })
+    expect(result.command).toBe('CLAUDE_CODE_NO_FLICKER=1 ADA_PANE_ID=p1 claude')
+    expect(wslenvEntries(result.env)).not.toContain('ADA_WORKBENCH/u')
+  })
+
   it('refuses a Windows config dir in WSL mode without naming it', () => {
     const windowsDir = 'C:\\Users\\tester\\x'
     const attempt = () =>
@@ -255,9 +321,11 @@ describe('buildPaneLaunch matrix', () => {
   )
 
   it.each(cases.filter((matrixCase) => matrixCase.wsl).map((matrixCase) => [matrixCase.label, matrixCase]))(
-    'routes every var once: %s',
+    'routes every var by the case input: %s',
     (_label, matrixCase) => {
-      const { vars, clear, input, inputSnapshot, result } = launch(matrixCase)
+      const { input, inputSnapshot, result } = launch(matrixCase)
+      const expected = expectedVars(matrixCase.varsInput)
+      const clear = expectedClear(matrixCase.varsInput)
       const entries = wslenvEntries(result.env)
       const inheritedEntries = (matrixCase.inheritedWslenv ?? '').split(':').filter(Boolean)
       const firstInherited = new Map<string, string>()
@@ -265,53 +333,65 @@ describe('buildPaneLaunch matrix', () => {
         if (!firstInherited.has(entryName(entry))) firstInherited.set(entryName(entry), entry)
       }
 
-      // (a) with a command every plain var is typed with its value and not
-      // added to WSLENV by ADA; secret and startup vars (and every var when
-      // there is no command) are listed exactly once as NAME/u
-      for (const paneVar of vars) {
-        const sendsByWslenv = paneVar.secret || paneVar.startup === true || result.command === undefined
-        if (sendsByWslenv) {
-          expect(isTyped(result.command, paneVar.name)).toBe(false)
-          expect(entries.filter((entry) => entry === `${paneVar.name}/u`)).toHaveLength(1)
-        } else {
-          expect(typesAssignment(result.command ?? '', expectedAssignment(paneVar))).toBe(true)
-          const inheritedEntry = firstInherited.get(paneVar.name)
-          expect(entries.filter((entry) => entryName(entry) === paneVar.name)).toEqual(
-            inheritedEntry ? [inheritedEntry] : []
-          )
-        }
+      // (a) every var the input calls for crosses with its value, listed once as NAME/u
+      for (const expectedVar of expected) {
+        expect(result.env[expectedVar.name], expectedVar.name).toBe(expectedVar.value)
+        expect(entries.filter((entry) => entryName(entry) === expectedVar.name), expectedVar.name).toEqual([
+          `${expectedVar.name}/u`
+        ])
       }
 
-      // (b) no secret value is typed
-      for (const paneVar of vars.filter((candidate) => candidate.secret)) {
-        expect(result.command ?? '').not.toContain(paneVar.value)
+      // (b) the typed line is exactly the input's plain vars and cleared names in front of the command
+      if (matrixCase.command === undefined) {
+        expect('command' in result).toBe(false)
+      } else {
+        expect(result.command).toBe(expectedTypedLine(matrixCase.varsInput, matrixCase.command))
+        expect(typedUnsets(result.command)).toEqual(clear)
+        if (clear.length === 0) expect(result.command?.split(' ')).not.toContain('env')
       }
 
-      // (c) inherited entries ADA does not manage survive once, as spelled
-      const managedNames = new Set([...vars.map((paneVar) => paneVar.name), ...clear])
+      // (c) no secret, startup var or cleared name is typed as an assignment, and no secret value at all
+      const untypedNames = [
+        ...expected.filter((candidate) => candidate.secret || candidate.startup).map((candidate) => candidate.name),
+        ...clear
+      ]
+      for (const name of untypedNames) expect(isTyped(result.command, name), name).toBe(false)
+      for (const secret of [matrixCase.varsInput.account?.apiKey, matrixCase.varsInput.account?.oauthToken]) {
+        if (secret) expect(result.command ?? '').not.toContain(secret)
+      }
+
+      // (d) inherited entries ADA does not manage survive once, as spelled
+      const managedNames = new Set([...expected.map((expectedVar) => expectedVar.name), ...clear])
       for (const [name, entry] of firstInherited) {
         if (managedNames.has(name)) continue
         expect(entries.filter((candidate) => entryName(candidate) === name)).toEqual([entry])
       }
 
-      // (d) no name twice in WSLENV
+      // (e) no name twice in WSLENV, and nothing beyond the inherited and expected names
       const names = entries.map(entryName)
       expect(new Set(names).size).toBe(names.length)
+      for (const name of names) expect(managedNames.has(name) || firstInherited.has(name), name).toBe(true)
 
-      // (e) the env -u set is exactly clear, and no env word without it
-      if (result.command !== undefined) {
-        expect(typedUnsets(result.command)).toEqual(clear)
-        if (clear.length === 0) expect(result.command.split(' ')).not.toContain('env')
-      }
-
-      expect(result.command === undefined).toBe(matrixCase.command === undefined)
       expect(input).toEqual(inputSnapshot)
     }
   )
 })
 
+const MINT_INPUT: PaneVarsInput = {
+  wsl: true,
+  kind: 'terminal',
+  paneId: 'p1',
+  fullscreen: true,
+  account: { configDir: MINT_DIR }
+}
+const CLEAR_ALL_CREDENTIALS = 'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN'
+
+function mintWithConfigDir(configDir: string): PaneVarsInput {
+  return { ...MINT_INPUT, account: { configDir } }
+}
+
 describe('buildPaneLaunch typed line', () => {
-  it('types the plain vars of a subscription Claude pane and clears the unused credentials', () => {
+  it('types the plain vars of a subscription Claude pane, clears the unused credentials and lists every var', () => {
     const { vars, clear } = subscriptionClaudeVars()
     const result = buildPaneLaunch({
       wsl: true,
@@ -323,12 +403,15 @@ describe('buildPaneLaunch typed line', () => {
     expect(result.command).toBe(
       'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_NO_FLICKER=1 ' +
         `ADA_WORKBENCH=${WORKBENCH_FILE} ADA_PANE_ID=p1 CLAUDE_CONFIG_DIR=${ACCOUNT_DIR} ` +
-        CLAUDE_COMMAND
+        "'claude' --resume 0123abcd-ef"
     )
-    expect(result.env.WSLENV).toBe('TERM/u:DISABLE_AUTO_UPDATE/u:CLAUDE_CODE_OAUTH_TOKEN/u')
+    expect(result.env.WSLENV).toBe(
+      'TERM/u:DISABLE_AUTO_UPDATE/u:CLAUDE_CODE_NO_FLICKER/u:ADA_WORKBENCH/u:ADA_PANE_ID/u:' +
+        'CLAUDE_CONFIG_DIR/u:CLAUDE_CODE_OAUTH_TOKEN/u'
+    )
   })
 
-  it('uses the plain prefix for the default account with fullscreen on', () => {
+  it('uses the plain prefix for the default account with fullscreen on, leaving claude unquoted for an alias', () => {
     expect(wslCommand({ wsl: true, kind: 'claude', paneId: 'p1', fullscreen: true }, 'claude')).toBe(
       'CLAUDE_CODE_NO_FLICKER=1 ADA_PANE_ID=p1 claude'
     )
@@ -336,69 +419,100 @@ describe('buildPaneLaunch typed line', () => {
 
   it('clears the flicker flag for the default account with fullscreen off', () => {
     expect(wslCommand({ wsl: true, kind: 'claude', paneId: 'p1', fullscreen: false }, 'claude')).toBe(
-      'env -u CLAUDE_CODE_NO_FLICKER ADA_PANE_ID=p1 claude'
+      "env -u CLAUDE_CODE_NO_FLICKER ADA_PANE_ID=p1 'claude'"
     )
   })
 
   it('clears every credential for the mint run', () => {
-    expect(
-      wslCommand(
-        { wsl: true, kind: 'terminal', paneId: 'p1', fullscreen: true, account: { configDir: MINT_DIR } },
-        'claude setup-token'
-      )
-    ).toBe(
-      'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
-        `CLAUDE_CONFIG_DIR=${MINT_DIR} claude setup-token`
+    expect(wslCommand(MINT_INPUT, 'claude setup-token')).toBe(
+      `${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} 'claude' setup-token`
     )
   })
 
-  it('single-quotes a config dir with a space and a quote', () => {
-    const command = wslCommand(
-      {
-        wsl: true,
-        kind: 'terminal',
-        paneId: 'p1',
-        fullscreen: true,
-        account: { configDir: `${HOME}/my dir/it's` }
-      },
-      'claude setup-token'
-    )
-    expect(command).toBe(
-      'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
-        `CLAUDE_CONFIG_DIR='${HOME}/my dir/it'\\''s' claude setup-token`
+  it('quotes a bare program name after leading blanks in the env form', () => {
+    expect(wslCommand(MINT_INPUT, '  claude setup-token')).toBe(
+      `${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} 'claude' setup-token`
     )
   })
 
-  it('single-quotes a value zsh would expand after = or :=', () => {
-    const command = wslCommand(
-      { wsl: true, kind: 'terminal', paneId: 'p1', fullscreen: true, account: { configDir: `${HOME}/a:=ls` } },
-      'claude setup-token'
-    )
-    expect(command).toBe(
-      'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
-        `CLAUDE_CONFIG_DIR='${HOME}/a:=ls' claude setup-token`
+  it.each([['~/bin/claude setup-token'], ['/usr/local/bin/claude setup-token'], ["'claude' setup-token"]])(
+    'never quotes a path, a ~ word or a quoted word in the env form: %s',
+    (command) => {
+      expect(wslCommand(MINT_INPUT, command)).toBe(`${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} ${command}`)
+    }
+  )
+
+  it('single-quotes a config dir with a space', () => {
+    expect(wslCommand(mintWithConfigDir(`${HOME}/my dir`), 'claude setup-token')).toBe(
+      `${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR='${HOME}/my dir' 'claude' setup-token`
     )
   })
 
-  it('single-quotes a hostile value so nothing in it is expanded', () => {
-    const command = wslCommand(
-      {
-        wsl: true,
-        kind: 'terminal',
-        paneId: 'p1',
-        fullscreen: true,
-        account: { configDir: `${HOME}/$x \`y\` !z ~w -q` }
-      },
-      'claude setup-token'
-    )
-    expect(command).toBe(
-      'env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN ' +
-        "CLAUDE_CONFIG_DIR='/home/tester/$x `y` !z ~w -q' claude setup-token"
-    )
+  it.each([
+    ['a backslash-quote fish would read as an escape', `${HOME}/it\\'s`],
+    ['a plain quote', `${HOME}/my dir/it's`],
+    ['= or := zsh would expand', `${HOME}/a:=ls`],
+    ['shell expansions', `${HOME}/$x \`y\` !z ~w -q`]
+  ])('sends a value with %s by WSLENV only, never typed', (_label, configDir) => {
+    const result = wslLaunch(mintWithConfigDir(configDir), 'claude setup-token')
+    expect(result.command).toBe(`${CLEAR_ALL_CREDENTIALS} 'claude' setup-token`)
+    expect(result.command).not.toContain(configDir)
+    expect(result.env.CLAUDE_CONFIG_DIR).toBe(configDir)
+    expect(wslenvEntries(result.env)).toContain('CLAUDE_CONFIG_DIR/u')
   })
 
   it('returns the command unchanged when nothing is typed or cleared', () => {
     expect(wslCommand({ wsl: true, kind: 'terminal', paneId: 'p1', fullscreen: true }, 'ls')).toBe('ls')
+  })
+
+  it('keeps an = after the program word', () => {
+    expect(wslCommand(MINT_INPUT, 'claude --settings=x')).toBe(
+      `${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} 'claude' --settings=x`
+    )
+  })
+})
+
+describe('buildPaneLaunch program word with =', () => {
+  const EQUALS_ERROR = 'The CLI path may not contain "=" in WSL mode.'
+  const subscriptionPane: PaneVarsInput = {
+    wsl: true,
+    kind: 'claude',
+    paneId: 'p1',
+    fullscreen: true,
+    account: { configDir: ACCOUNT_DIR, oauthToken: FAKE_OAUTH_TOKEN }
+  }
+  const defaultPane: PaneVarsInput = { wsl: true, kind: 'claude', paneId: 'p1', fullscreen: true }
+
+  it.each([
+    ['env form', subscriptionPane, '~/tools/claude=2/claude --resume 0123abcd-ef'],
+    ['plain prefix form', defaultPane, '~/tools/claude=2/claude'],
+    ['a quoted word', subscriptionPane, "'a=b/claude' --resume 0123abcd-ef"],
+    ['a quoted word with a space', subscriptionPane, `'${HOME}/my tools=2/claude' --resume 0123abcd-ef`],
+    ['leading blanks', subscriptionPane, `   ${HOME}/x=y/claude`]
+  ])('refuses it in the %s without naming the path or a secret', (_label, varsInput, command) => {
+    const attempt = () => wslCommand(varsInput, command)
+    expect(attempt).toThrow(EQUALS_ERROR)
+    try {
+      attempt()
+    } catch (error) {
+      const message = (error as Error).message
+      expect(message).toBe(EQUALS_ERROR)
+      expect(message).not.toContain(FAKE_OAUTH_TOKEN)
+      expect(message).not.toContain(command.trim())
+      expect(message).not.toContain(HOME)
+      expect(message).not.toContain('claude=2')
+    }
+  })
+
+  it('leaves the command alone when nothing would be prefixed', () => {
+    const command = '~/tools/claude=2/claude'
+    expect(wslCommand({ wsl: true, kind: 'terminal', paneId: 'p1', fullscreen: true }, command)).toBe(command)
+  })
+
+  it('leaves the command alone off WSL', () => {
+    const { vars, clear } = paneVars({ ...subscriptionPane, wsl: false })
+    const command = '~/tools/claude=2/claude'
+    expect(buildPaneLaunch({ wsl: false, env: childEnv(vars, clear), vars, clear, command }).command).toBe(command)
   })
 })
 
@@ -459,6 +573,36 @@ describe('buildPaneLaunch without a command', () => {
   })
 })
 
+describe('buildPaneLaunch program word starting with -', () => {
+  const OPTION_ERROR = 'The CLI path may not start with "-" in WSL mode.'
+
+  it.each([['-i claude'], ['  --split-string claude'], ["'-claude' setup-token"], ['\\-claude setup-token']])(
+    'refuses %j in the env form without naming it',
+    (command) => {
+      const attempt = () => wslCommand(MINT_INPUT, command)
+      expect(attempt).toThrow(OPTION_ERROR)
+      try {
+        attempt()
+      } catch (error) {
+        const message = (error as Error).message
+        expect(message).toBe(OPTION_ERROR)
+        expect(message).not.toContain(command.trim())
+        expect(message).not.toContain(MINT_DIR)
+      }
+    }
+  )
+
+  it('leaves it alone in the plain prefix form', () => {
+    expect(wslCommand({ wsl: true, kind: 'claude', paneId: 'p1', fullscreen: true }, '-claude')).toBe(
+      'CLAUDE_CODE_NO_FLICKER=1 ADA_PANE_ID=p1 -claude'
+    )
+  })
+
+  it('accepts a - later on the line', () => {
+    expect(wslCommand(MINT_INPUT, 'claude -p x')).toBe(`${CLEAR_ALL_CREDENTIALS} CLAUDE_CONFIG_DIR=${MINT_DIR} 'claude' -p x`)
+  })
+})
+
 describe('buildPaneLaunch safety', () => {
   it('refuses a value with a newline without naming the value', () => {
     const badValue = `${HOME}/a\nrm -rf ~`
@@ -470,6 +614,25 @@ describe('buildPaneLaunch safety', () => {
     } catch (error) {
       expect((error as Error).message).not.toContain(badValue)
     }
+  })
+
+  it.each([
+    ['NAK', `${HOME}/a\x15b`],
+    ['ESC', `${HOME}/a\x1bb`],
+    ['tab', `${HOME}/a\tb`],
+    ['DEL', `${HOME}/a\x7fb`]
+  ])('refuses a value with the control character %s', (_label, badValue) => {
+    const vars: PaneVar[] = [{ name: 'CLAUDE_CONFIG_DIR', value: badValue, secret: false }]
+    expect(() => buildPaneLaunch({ wsl: true, env: {}, vars, clear: [], command: 'claude' })).toThrow(
+      'unsafe pane variable CLAUDE_CONFIG_DIR'
+    )
+  })
+
+  it('refuses a control character in a value even without a command', () => {
+    const vars: PaneVar[] = [{ name: 'CLAUDE_CONFIG_DIR', value: `${HOME}/a\x15b`, secret: false }]
+    expect(() => buildPaneLaunch({ wsl: true, env: {}, vars, clear: [] })).toThrow(
+      'unsafe pane variable CLAUDE_CONFIG_DIR'
+    )
   })
 
   it('refuses a cleared name that is not a shell identifier', () => {
