@@ -30,6 +30,9 @@ let resolved = false
 let linuxHome = '' // e.g. /home/me
 let uncRoot = '' // e.g. \\wsl.localhost\Ubuntu-20.04
 let uncHome = '' // e.g. \\wsl.localhost\Ubuntu-20.04\home\me
+// Bumped whenever discovery's answer changes: a lookup that succeeds, or new
+// settings that throw the old answer away. Read by wslDiscoveryGeneration().
+let generation = 0
 
 /** Apply new settings; discovery re-runs on next path resolution if they changed. */
 export function configureWsl(next: WslConfig | undefined): void {
@@ -39,6 +42,7 @@ export function configureWsl(next: WslConfig | undefined): void {
     linuxHome = ''
     uncRoot = ''
     uncHome = ''
+    generation++
   }
   cfg = config
 }
@@ -82,6 +86,17 @@ function resolve(): void {
   if (!uncRoot) uncRoot = `\\\\wsl.localhost\\${distro}` // best effort
   uncHome = uncRoot + tail
   resolved = true
+  generation++
+}
+
+/**
+ * Changes whenever WSL discovery's answer does — a lookup succeeding, from any
+ * caller, or settings that reset it — so a cache built from `wslHomeDir()` can
+ * key on it and never lag behind a `claudeDir()` that already points into the
+ * Linux home. Read-only: it never triggers discovery itself.
+ */
+export function wslDiscoveryGeneration(): number {
+  return generation
 }
 
 /**
@@ -153,6 +168,13 @@ export function homeDir(): string {
   if (!isWsl()) return os.homedir()
   resolve()
   return uncHome || os.homedir()
+}
+
+/** The WSL Linux home as a share path, or null when WSL mode is off or the home could not be found. */
+export function wslHomeDir(): string | null {
+  if (!isWsl()) return null
+  resolve()
+  return uncHome || null
 }
 
 /** Installed WSL distributions, for the shell-profile picker. Empty off Windows. */

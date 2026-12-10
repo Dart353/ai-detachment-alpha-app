@@ -19,6 +19,7 @@ import {
   X
 } from 'lucide-react'
 import Logo from './Logo'
+import { useProfile } from '../hooks/useProfile'
 import WorkspaceTabs from './WorkspaceTabs'
 import UsagePill from './UsagePill'
 import LayoutPicker from './LayoutPicker'
@@ -70,6 +71,7 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
   const todoTargets = useTodos((state) => state.targets)
   const todoBoardShown = useTodos((state) => state.board.docked || state.board.poppedOut)
   const todoBadge = useMemo(() => boardBadge(todoItems, todoTargets), [todoItems, todoTargets])
+  const profile = useProfile()
 
   const [maximized, setMaximized] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -92,6 +94,11 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
   return (
     <div className={classes.join(' ')} onDoubleClick={onDoubleClick}>
       <Logo width={24} height={16} />
+      {profile?.test && (
+        <span className="ada-titlebar-profile" title={`Test profile: ${profile.name}`}>
+          {profile.name}
+        </span>
+      )}
 
       {variant === 'full' && (
         <>

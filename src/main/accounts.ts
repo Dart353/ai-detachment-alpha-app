@@ -7,6 +7,7 @@ import {
   type ClaudeAccountBackend
 } from '../shared/types'
 import { claudeDir } from './platform'
+import { mayWrite } from './profile'
 
 /**
  * Multiple Claude logins in one app.
@@ -604,6 +605,14 @@ export function ensureSharedUserPieces(
         // Leave the existing piece in place rather than half-move it.
       }
     } else if (!isDir && name === 'settings.json') {
+      // A test profile keeps the diverged copy in the account folder exactly as
+      // it is. Each profile has its own `claude-accounts`, so the default
+      // profile never sees this copy: it heals only when this same test
+      // profile runs with "Use my real setup" on. The exception is
+      // `ADA_USER_DATA` pointed at another profile's userData: the two then
+      // share `claude-accounts`, and that profile heals it if it may write the
+      // shared source.
+      if (!mayWrite(source)) continue
       // Heal: propagate the diverged settings back into the shared source,
       // then relink. Invalid JSON is quarantined instead of propagated.
       try {

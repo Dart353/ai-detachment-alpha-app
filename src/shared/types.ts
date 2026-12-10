@@ -241,6 +241,11 @@ export interface WorkbenchSetupState {
   page: boolean
   /** The page, captures and rule are kept out of git; null when the folder is not in a repo. */
   excluded: boolean | null
+  /**
+   * True under any test profile, even with Use my real setup on: this build creates a missing rule and never
+   * updates or replaces one.
+   */
+  rulesLocked?: boolean
 }
 
 export type WorkbenchSetupResult =
@@ -402,6 +407,8 @@ export interface RelayStatus {
   phones: RelayViewer[]
   /** The last refusal or transport error, for Settings to show. */
   error?: string
+  /** Something Settings should say that is not an error, e.g. the installed-relay check could not run. */
+  note?: string
   /**
    * False when the OS keychain is unavailable: the key then lives in memory
    * for this launch only, and a phone pairs again after a relaunch.
@@ -432,6 +439,8 @@ export interface RemoteStatus {
   state: 'off' | 'connecting' | 'connected' | 'error'
   /** The last refusal or transport error. */
   error?: string
+  /** Something Settings should say that is not an error, e.g. the installed-relay check could not run. */
+  note?: string
   machines: RemoteMachine[]
   /**
    * False when the OS keychain is unavailable: the keys then live in memory
@@ -850,4 +859,37 @@ export interface TodoBoardState {
   alwaysOnTop: boolean
   /** The popped-out window rolled up to its header. */
   collapsed: boolean
+}
+
+/* === Profile (which copy of ADA this launch is) === */
+
+/**
+ * What the renderer may know about this launch's profile, so Settings can say
+ * where hooks go and offer "Use my real setup" only where it means something.
+ */
+export interface ProfileInfo {
+  /** The profile's name; '' for the default profile. */
+  name: string
+  /** Any launch that is not the installed app's default. */
+  test: boolean
+  /** A test profile with "Use my real setup" off: it never writes the user's real setup. */
+  isolated: boolean
+  /** "Use my real setup" as this launch runs. */
+  realSetup: boolean
+  /** The saved choice, applied at the next launch. */
+  realSetupNext: boolean
+  /** This profile's ADA home; null when an isolated profile's home could not be found. */
+  adaHome: string | null
+  /**
+   * The ADA home this profile keeps while isolated, whatever "Use my real setup"
+   * says now, so Settings can name it with the switch on; null for the default
+   * profile or when its home could not be found.
+   */
+  isolatedAdaHome: string | null
+  /** The hook signal file this profile tails, or null when there is none. */
+  signalFile: string | null
+  /** Where Install hooks writes. */
+  hooksFile: string | null
+  /** What a Claude pane's --settings takes, or null when panes need none. */
+  claudeSettingsArg: string | null
 }

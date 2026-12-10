@@ -10,6 +10,7 @@ import {
   linuxLaunchPath
 } from './autostart'
 import { log } from './log'
+import { profile } from './profile'
 
 /**
  * "Open at login". The OS is the source of truth — Windows' Run key, macOS'
@@ -22,7 +23,8 @@ import { log } from './log'
 function blocker(): string | null {
   return autostartBlocker({
     packaged: app.isPackaged,
-    platform: process.platform
+    platform: process.platform,
+    testProfile: profile().test
   })
 }
 

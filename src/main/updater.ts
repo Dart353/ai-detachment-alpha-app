@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import type { UpdateStatus } from '../shared/types'
 import { log } from './log'
+import { profile } from './profile'
 import {
   friendlyUpdateError,
   initialUpdateStatus,
@@ -52,7 +53,8 @@ function reason(): string | null {
   return unsupportedReason({
     packaged: app.isPackaged,
     platform: process.platform,
-    appImage: process.env['APPIMAGE']
+    appImage: process.env['APPIMAGE'],
+    testProfile: profile().test
   })
 }
 
@@ -121,9 +123,14 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
   return inFlight
 }
 
-/** Quit and install what was downloaded. A no-op unless an update is ready. */
+/**
+ * Quit and install what was downloaded. A no-op unless an update is ready, and
+ * a no-op whenever this build cannot update itself — a test profile must never
+ * install a main release over the installed ADA.
+ */
 export function installUpdate(): void {
   if (status.stage !== 'ready') return
+  if (reason()) return
   // isSilent false so Windows shows the installer's progress; isForceRunAfter
   // true so the app comes back up where the user left it.
   updater().quitAndInstall(false, true)

@@ -21,6 +21,7 @@ import {
   WorkbenchWatcher,
   workbenchState
 } from './workbench'
+import { setProfileForTests } from './profile'
 
 /** Real temp folders throughout: this module is the disk, not logic. */
 let root = ''
@@ -135,6 +136,151 @@ describe('setupWorkbench', () => {
   })
 })
 
+/** An untouched rule from another version: its marker matches its own body. */
+function outdatedRuleText(): string {
+  const old = 'old instructions\n'
+  const hash = createHash('sha256').update(old).digest('hex')
+  return `<!-- ada:workbench v0 sha256:${hash} -->\n${old}`
+}
+
+describe('setupWorkbench under an isolated test profile', () => {
+  let home = ''
+
+  beforeEach(() => {
+    home = at('home')
+    fs.mkdirSync(home)
+    setProfileForTests({
+      spec: { kind: 'named', name: 'dev', rawName: 'dev' },
+      realSetup: false,
+      userDataDir: at('userData'),
+      appData: at('appData'),
+      home
+    })
+  })
+
+  afterEach(() => {
+    setProfileForTests(null)
+  })
+
+  function expectPageAndCaptures(dir = root): void {
+    expect(fs.readFileSync(path.join(dir, WORKBENCH_FILE), 'utf8')).toBe(WORKBENCH_EMPTY_PAGE)
+    expect(fs.statSync(path.join(dir, WORKBENCH_CAPTURES_DIR)).isDirectory()).toBe(true)
+  }
+
+  it('creates a missing rule', () => {
+    const result = setupWorkbench(root)
+    expect(result.ok).toBe(true)
+    expect(read(WORKBENCH_RULES_FILE)).toBe(rulesFileText())
+    expectPageAndCaptures()
+  })
+
+  it('leaves an outdated rule as it is and says the rules are locked', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const outdated = outdatedRuleText()
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), outdated)
+
+    const result = setupWorkbench(root)
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(outdated)
+    expect(result.ok && result.state.rules).toBe('outdated')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+    expectPageAndCaptures()
+  })
+
+  it('leaves a hand-edited rule as it is even when asked to replace it', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const edited = `${rulesFileText()}\n- my own line\n`
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), edited)
+
+    const result = setupWorkbench(root, { replaceModifiedRules: true })
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(edited)
+    expect(result.ok && result.state.rules).toBe('modified')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+    expectPageAndCaptures()
+  })
+
+  it('writes nothing under ~/.claude when the workspace is the home folder', () => {
+    fs.mkdirSync(path.join(home, '.claude'))
+
+    const result = setupWorkbench(home)
+
+    expect(result.ok).toBe(true)
+    expect(fs.readdirSync(path.join(home, '.claude'))).toEqual([])
+    expect(result.ok && result.state.rules).toBe('missing')
+    expectPageAndCaptures(home)
+  })
+
+  it('writes nothing in a workspace inside a ~/.claude kept in git', () => {
+    const claudeHome = path.join(home, '.claude')
+    fs.mkdirSync(path.join(claudeHome, '.git'), { recursive: true })
+    const workspace = path.join(claudeHome, 'skills', 'mine')
+    fs.mkdirSync(workspace, { recursive: true })
+
+    const result = setupWorkbench(workspace)
+
+    expect(result.ok).toBe(true)
+    expect(fs.readdirSync(workspace)).toEqual([])
+    expect(fs.existsSync(path.join(claudeHome, '.git', 'info', 'exclude'))).toBe(false)
+  })
+
+  it('leaves a folder sitting at the rule file path as it is', () => {
+    fs.mkdirSync(at(WORKBENCH_RULES_FILE), { recursive: true })
+
+    const result = setupWorkbench(root)
+
+    expect(result.ok).toBe(true)
+    expect(fs.statSync(at(WORKBENCH_RULES_FILE)).isDirectory()).toBe(true)
+    expect(fs.readdirSync(at(WORKBENCH_RULES_FILE))).toEqual([])
+  })
+})
+
+describe('setupWorkbench under a test profile using the real setup', () => {
+  beforeEach(() => {
+    setProfileForTests({
+      spec: { kind: 'named', name: 'dev', rawName: 'dev' },
+      realSetup: true,
+      userDataDir: at('userData'),
+      appData: at('appData'),
+      home: at('home')
+    })
+  })
+
+  afterEach(() => {
+    setProfileForTests(null)
+  })
+
+  it('still creates a missing rule', () => {
+    const result = setupWorkbench(root)
+    expect(result.ok && result.state.rules).toBe('current')
+    expect(read(WORKBENCH_RULES_FILE)).toBe(rulesFileText())
+  })
+
+  it('still leaves an outdated rule as it is and says the rules are locked', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const outdated = outdatedRuleText()
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), outdated)
+
+    const result = setupWorkbench(root)
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(outdated)
+    expect(result.ok && result.state.rules).toBe('outdated')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+  })
+
+  it('still leaves a hand-edited rule as it is even when asked to replace it', () => {
+    fs.mkdirSync(path.dirname(at(WORKBENCH_RULES_FILE)), { recursive: true })
+    const edited = `${rulesFileText()}\n- my own line\n`
+    fs.writeFileSync(at(WORKBENCH_RULES_FILE), edited)
+
+    const result = setupWorkbench(root, { replaceModifiedRules: true })
+
+    expect(read(WORKBENCH_RULES_FILE)).toBe(edited)
+    expect(result.ok && result.state.rules).toBe('modified')
+    expect(result.ok && result.state.rulesLocked).toBe(true)
+  })
+})
+
 describe('findRepo', () => {
   it('finds the repository above a workspace opened in a subfolder', () => {
     gitInit()
@@ -167,6 +313,21 @@ describe('workbenchState', () => {
   it('describes a folder with nothing set up', () => {
     gitInit()
     expect(workbenchState(root)).toEqual({ rules: 'missing', page: false, excluded: false })
+  })
+
+  it('marks the rules locked under an isolated test profile', () => {
+    setProfileForTests({
+      spec: { kind: 'named', name: 'dev', rawName: 'dev' },
+      realSetup: false,
+      userDataDir: root,
+      appData: root,
+      home: root
+    })
+    try {
+      expect(workbenchState(root).rulesLocked).toBe(true)
+    } finally {
+      setProfileForTests(null)
+    }
   })
 })
 

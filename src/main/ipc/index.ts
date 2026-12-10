@@ -3,6 +3,7 @@ import { registerWindowIpc } from './window'
 import { registerStoreIpc } from './store'
 import { registerPtyIpc } from './pty'
 import { registerSessionsIpc } from './sessions'
+import { registerProfileIpc } from './profile'
 import { registerHooksIpc } from './hooks'
 import { registerFsIpc } from './fs'
 import { registerSshIpc } from './ssh'
@@ -41,6 +42,7 @@ export function registerAllIpc(ctx: IpcCtx): void {
   registerStoreIpc(ctx)
   registerPtyIpc(ctx)
   registerSessionsIpc(ctx)
+  registerProfileIpc(ctx)
   registerHooksIpc(ctx)
   registerFsIpc(ctx)
   registerSshIpc(ctx)

@@ -3,7 +3,8 @@ import { Button, Select, TextInput, Toggle, type SelectOption } from '../ui'
 import { useApp } from '../../store/app'
 import { useRuntime } from '../../store/runtime'
 import { SettingRow, Stepper } from './SettingRow'
-import type { CliProbe, Settings } from '../../../../shared/types'
+import { refreshProfile, useProfile } from '../../hooks/useProfile'
+import type { CliProbe, ProfileInfo, Settings } from '../../../../shared/types'
 import './settings.css'
 
 const PANE_KIND_OPTIONS: SelectOption[] = [
@@ -29,6 +30,7 @@ export default function Agents(): JSX.Element {
   const pushToast = useApp((state) => state.pushToast)
   const hooksInstalled = useRuntime((state) => state.hooksInstalled)
   const setHooksInstalled = useRuntime((state) => state.setHooksInstalled)
+  const profile = useProfile()
 
   const [claudePath, setClaudePath] = useState(settings.cliPaths.claude ?? '')
   const [probe, setProbe] = useState<CliProbe | null>(null)
@@ -60,6 +62,7 @@ export default function Agents(): JSX.Element {
     setInstalling(false)
     setHooksInstalled(Boolean(installed))
     if (result && !result.ok) pushToast(`Hooks not installed: ${result.error}`, { kind: 'error' })
+    if (result?.ok) void refreshProfile()
   }
 
   /**
@@ -75,6 +78,7 @@ export default function Agents(): JSX.Element {
   }
 
   const muted = settings.notifications.muted
+  const hooksHomeless = profile?.isolated === true && !profile.hooksFile
 
   return (
     <>
@@ -124,6 +128,8 @@ export default function Agents(): JSX.Element {
           )}
         </div>
 
+        {profile?.test && <TestProfileCard profile={profile} />}
+
         <div className="ada-set-card">
           <div className="ada-set-card-head">
             <span className={`ada-set-dot${hooksInstalled ? ' ada-set-dot--on' : ''}`} />
@@ -134,16 +140,20 @@ export default function Agents(): JSX.Element {
             <span className="ada-set-card-spacer" />
             <Button
               size="sm"
-              disabled={hooksInstalled || installing}
+              disabled={hooksInstalled || installing || hooksHomeless}
               onClick={() => void install()}
             >
               {installing ? 'Installing…' : 'Install hooks'}
             </Button>
           </div>
-          <div className="ada-set-card-hint">
-            Adds Stop and Notification hooks to ~/.claude/settings.json so panes report &quot;needs
-            input&quot; and &quot;done&quot; precisely. Your existing hooks are left untouched.
-          </div>
+          {profile?.isolated ? (
+            <IsolatedHooksHint hooksFile={profile.hooksFile} />
+          ) : (
+            <div className="ada-set-card-hint">
+              Adds Stop and Notification hooks to ~/.claude/settings.json so panes report &quot;needs
+              input&quot; and &quot;done&quot; precisely. Your existing hooks are left untouched.
+            </div>
+          )}
         </div>
 
         <div className="ada-set-card">
@@ -201,5 +211,79 @@ export default function Agents(): JSX.Element {
         </div>
       </div>
     </>
+  )
+}
+
+/* === test profile ============================================================ */
+
+/**
+ * A test profile's hooks go to its own settings file rather than ~/.claude, so
+ * the hint names that file — or says plainly that there is none to write.
+ */
+function IsolatedHooksHint({ hooksFile }: { hooksFile: string | null }): JSX.Element {
+  if (!hooksFile) {
+    return (
+      <div className="ada-set-card-hint">
+        This test profile has no folder for its hooks (the WSL home was not found), so panes fall
+        back to the quiet-terminal guess.
+      </div>
+    )
+  }
+  return (
+    <div className="ada-set-card-hint">
+      Adds Stop and Notification hooks to <span className="ada-set-mono">{hooksFile}</span>, this
+      test profile&apos;s own file, and starts its Claude panes with --settings pointing at it. Your
+      ~/.claude/settings.json is not touched. Panes already open pick the hooks up when they
+      restart.
+    </div>
+  )
+}
+
+/**
+ * Only a copy that is not the installed app's default gets this card: it says
+ * which copy this is and lets the user opt it into the real setup. The switch
+ * is saved for the next launch, because hooks and the ADA folder are chosen
+ * once at startup.
+ */
+function TestProfileCard({ profile }: { profile: ProfileInfo }): JSX.Element {
+  const pushToast = useApp((state) => state.pushToast)
+  const setRealSetup = async (checked: boolean): Promise<void> => {
+    const result = await window.api?.setUseRealSetup(checked)
+    if (result && !result.ok) pushToast(`"Use my real setup" not saved: ${result.error}`, { kind: 'error' })
+    if (result?.ok) await refreshProfile()
+  }
+
+  return (
+    <div className="ada-set-card">
+      <div className="ada-set-card-head">
+        <span className="ada-set-card-title">Test profile: {profile.name}</span>
+      </div>
+      <div className="ada-set-rows">
+        <SettingRow label="Use my real setup" description={realSetupDescription(profile.isolatedAdaHome)}>
+          <Toggle
+            checked={profile.realSetupNext}
+            ariaLabel="Use my real setup"
+            onChange={(checked) => void setRealSetup(checked)}
+          />
+        </SettingRow>
+      </div>
+      {profile.realSetupNext !== profile.realSetup && (
+        <div className="ada-set-probe ada-set-warn">Restart this copy to apply.</div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * What the switch means either way; SettingRow takes plain text, so the folder is
+ * inline. `ownAdaHome` is the copy's own folder, or null when it is not known.
+ */
+function realSetupDescription(ownAdaHome: string | null): string {
+  const folder = ownAdaHome ? `ADA folder (${ownAdaHome})` : 'ADA folder'
+  return (
+    `Off: this copy keeps its own hooks and ${folder}, never writes ~/.claude, ~/.codex, ` +
+    "~/.agents or ~/.ada, and refuses your installed ADA's relay. On: it shares the installed " +
+    "ADA's hook file and ~/.ada and may write them. Either way it only creates a missing " +
+    'workbench rule and never updates one. Applies from the next launch.'
   )
 }

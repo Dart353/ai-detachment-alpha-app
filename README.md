@@ -170,7 +170,7 @@ Everything is in Electron's userData directory:
 `ada-state.json` (workspaces, panes, layouts), `ada-settings.json`,
 `ada-archive.json`, `ada-recents.json`, `ada-layouts.json`, `ada-accounts.json`,
 `ada-todos.json` and `ada-todo-window.json` (the todo board and where its window sits),
-per-account Claude config under `claude-accounts/<id>/`, and `logs/ada.log`
+`ada-profile.json` (a test profile's "Use my real setup" choice), per-account Claude config under `claude-accounts/<id>/`, and `logs/ada.log`
 alongside `logs/crashes/` — Settings → About reveals the folder.
 
 Two environment variables move it:
@@ -184,6 +184,47 @@ Two environment variables move it:
 Account tokens are the exception: they are encrypted with the OS keychain
 through Electron's `safeStorage` and never leave the main process. The relay
 pairing key (`ada-relay.json`) is stored the same way.
+
+### Test profiles
+
+A run from source, `ADA_PROFILE` or `ADA_USER_DATA` is a **test profile**. It
+is kept away from your real setup, so trying a change never touches the copy
+you work in:
+
+- Its ADA home is `~/.ada-<profile>` (inside the WSL Linux home in WSL mode;
+  `<userData>/ada-home` for `ADA_USER_DATA`). That folder holds its hook signal
+  file `ada-hooks.jsonl` and its Claude settings `claude-settings.json`.
+- It never writes `~/.claude`, `~/.claude.json`, `~/.codex`, `~/.agents` or
+  `~/.ada` — in the Linux or macOS home, `%USERPROFILE%`, or the WSL Linux home.
+  On Linux inside WSL that also covers the Windows homes under `/mnt/c/Users`
+  (this assumes WSL's default `/mnt` mount and drive C). If its own data
+  folder would be inside one of those, it refuses to start: it prints one line
+  and exits with code 1.
+- Install hooks writes its own settings file, and its Claude panes are started
+  with `--settings` pointing at it. That is proven for SessionStart in a trusted
+  folder only so far; Stop and Notification are checked in roadmap step 1.
+- When an account's `settings.json` has diverged, it keeps it in the account
+  folder instead of writing it back.
+- It creates a missing workbench rule but never updates one, even with
+  **Use my real setup** on. For a workspace inside a folder it may not write,
+  it skips the workbench page, the `.workbench/` folder and the git exclude
+  lines. On a Windows build a workspace directly at `/home/<name>` in a WSL
+  distro looks like a user home to the guard, so it skips the workbench rule
+  there.
+- It refuses the installed ADA's relay, so it never shows up on your phone
+  beside the real desktop. On Linux inside WSL the check also reads the
+  Windows install's settings under `/mnt/c/Users`.
+- It cannot open at login or update itself.
+- Pictures sent from a phone go to `ada-attachments-<profile>` in the temp folder.
+- **Use my real setup** in Settings → Agents turns the isolation off from the
+  next launch.
+
+This guards what ADA writes. Claude itself, running in a pane, still uses the
+real `~/.claude`.
+
+Profile names keep `[A-Za-z0-9._-]`; anything else becomes `-`. A name that
+had to change, or that already ends in `-` plus six hex characters, gets
+`-<6 hex>` added, so two different names never share one home.
 
 ## Remote: watching your panes from a phone
 

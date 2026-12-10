@@ -78,7 +78,7 @@ export function WorkbenchSetupDialog(): JSX.Element {
     if (!workspace) return
     setBusy(true)
     setError(null)
-    const result = await window.api?.setupWorkbench(workspace.rootDir, replaceRules)
+    const result = await window.api?.setupWorkbench(workspace.rootDir, replaceRules && !locked)
     setBusy(false)
     if (!result) return
     if (!result.ok) {
@@ -90,7 +90,8 @@ export function WorkbenchSetupDialog(): JSX.Element {
     else pushToast(`Workbench set up for ${workspace.name}`)
   }
 
-  const edited = state?.rules === 'modified'
+  const locked = state?.rulesLocked === true && (state.rules === 'outdated' || state.rules === 'modified')
+  const edited = state?.rules === 'modified' && !locked
   return (
     <Modal
       open={!!workspaceId && !!workspace}
@@ -119,7 +120,11 @@ export function WorkbenchSetupDialog(): JSX.Element {
             <FileText size={13} aria-hidden />
             <span className="ada-wbs-path">{WORKBENCH_RULES_FILE}</span>
             <span className="ada-wbs-why">
-              {state?.rules === 'outdated' ? 'updates the older rule' : 'tells Claude how'}
+              {locked
+                ? 'already there, kept'
+                : state?.rules === 'outdated'
+                  ? 'updates the older rule'
+                  : 'tells Claude how'}
             </span>
           </li>
           <li>

@@ -5,7 +5,9 @@ import { CH } from '../../shared/ipc'
 import { ATTACH_MAX_BYTES, EFFORTS, type AddPane, type Effort, type HostState } from '../../shared/relayProtocol'
 import type { RelaySettings, RemoteAddPane, RemoteMachine, RemoteStatus } from '../../shared/types'
 import { log } from '../log'
+import { profile } from '../profile'
 import { hostIdFor, isKey, normalizeRelayUrl } from '../relay'
+import { INSTALLED_RELAY_ERROR, readInstalledRelays, relayVerdict } from '../relayGuard'
 import {
   loadRelayKeyCiphertext,
   loadRemoteMachines,
@@ -41,6 +43,14 @@ type AttachResult = { ok: true } | { ok: false; error: string }
 let link: ViewerLink | null = null
 /** The normalised relay address the link was last built for. */
 let relayUrl: string | null = null
+/** An isolated test profile found `relayUrl` to be the installed ADA's relay. */
+let relayRefused = false
+/** An isolated test profile has not yet checked `relayUrl`; no link opens until it has. */
+let relayCheckPending = false
+/** What the installed-relay check had to say about `relayUrl`; folded into every status. */
+let relayNote: string | undefined
+/** Bumped by every `applyRemoteSettings`, so an installed-relay check that outlived its call does nothing. */
+let applySeq = 0
 /** hostId → the renderer's picture of a paired machine, in pairing order. */
 let machines = new Map<string, RemoteMachine>()
 /** The pairings when they cannot be persisted; unused while they can. */
@@ -148,6 +158,7 @@ function setStatus(ctx: IpcCtx, next: Pick<RemoteStatus, 'state' | 'error'>): vo
   status = {
     state: next.state,
     ...(next.error ? { error: next.error } : {}),
+    ...(relayNote ? { note: relayNote } : {}),
     machines: [...machines.values()],
     keysPersisted: keysPersisted()
   }
@@ -219,6 +230,14 @@ function rebuildLink(ctx: IpcCtx): void {
     setStatus(ctx, { state: 'off' })
     return
   }
+  if (relayCheckPending) {
+    setStatus(ctx, { state: 'connecting' })
+    return
+  }
+  if (relayRefused) {
+    setStatus(ctx, { state: 'error', error: INSTALLED_RELAY_ERROR })
+    return
+  }
   log.info(`remote: connecting to ${relayUrl} for ${paired.length} machine(s)`)
   link = new ViewerLink({
     url: relayUrl,
@@ -243,12 +262,45 @@ function rebuildLink(ctx: IpcCtx): void {
 
 /**
  * Bring the link in line with the relay settings. Only the address matters to
- * a viewer; a change to anything else leaves the running link alone.
+ * a viewer; a change to anything else leaves the running link alone. An
+ * isolated test profile first checks the address against the installed ADA's
+ * relay and refuses to connect to it.
  */
 export function applyRemoteSettings(ctx: IpcCtx, settings: RelaySettings): void {
   const url = normalizeRelayUrl(settings.url)
+  if (!profile().isolated) {
+    if (url === relayUrl) return
+    relayUrl = url
+    rebuildLink(ctx)
+    return
+  }
   if (url === relayUrl) return
+  const seq = ++applySeq
   relayUrl = url
+  relayRefused = false
+  relayNote = undefined
+  // No address means nothing to check: the link just goes off.
+  relayCheckPending = url !== null
+  rebuildLink(ctx)
+  if (!url) return
+  void readInstalledRelays()
+    .then((installed) => {
+      if (seq === applySeq) applyRelayCheck(ctx, relayVerdict(url, installed))
+    })
+    .catch((err: unknown) => {
+      // A link that failed to open must not leave the status at `connecting`.
+      log.warn(`remote: could not open the link: ${String(err)}`)
+      if (seq !== applySeq) return
+      setStatus(ctx, { state: 'error', error: err instanceof Error ? err.message : String(err) })
+    })
+}
+
+/** Keep what the installed-relay check found for `relayUrl`, then open (or refuse) the link. */
+function applyRelayCheck(ctx: IpcCtx, verdict: { refuse: boolean; note?: string }): void {
+  relayCheckPending = false
+  relayRefused = verdict.refuse
+  relayNote = verdict.note
+  if (verdict.refuse) log.warn(`remote: ${relayUrl} is the installed ADA's relay, not connecting from a test profile`)
   rebuildLink(ctx)
 }
 

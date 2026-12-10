@@ -20,6 +20,7 @@ import {
   validateAddAccountInput,
   type AccountEnv
 } from './accounts'
+import { setProfileForTests } from './profile'
 
 /**
  * A stand-in for the OS keychain: reversible, and — the point of reversing the
@@ -351,5 +352,54 @@ describe('ensureSharedUserPieces', () => {
       '{ not json'
     )
     expect(fs.readFileSync(path.join(sourceDir, 'settings.json'), 'utf8')).toBe('{"model":"opus"}')
+  })
+})
+
+describe('ensureSharedUserPieces under a test profile', () => {
+  let home = ''
+  let realSettings = ''
+  let accountDir = ''
+
+  beforeEach(() => {
+    home = path.join(dir, 'home')
+    realSettings = path.join(home, '.claude', 'settings.json')
+    accountDir = path.join(dir, 'account-claude')
+    fs.mkdirSync(path.dirname(realSettings), { recursive: true })
+    fs.writeFileSync(realSettings, '{"a":1}')
+    fs.mkdirSync(accountDir, { recursive: true })
+    fs.writeFileSync(path.join(accountDir, 'settings.json'), '{"b":2}')
+  })
+
+  afterEach(() => {
+    setProfileForTests(null)
+  })
+
+  it('leaves a diverged settings.json and the real one alone when isolated', () => {
+    setProfileForTests({
+      spec: { kind: 'named', name: 'dev', rawName: 'dev' },
+      realSetup: false,
+      userDataDir: dir,
+      appData: dir,
+      home
+    })
+
+    ensureSharedUserPieces(accountDir, path.join(home, '.claude'), 'heal')
+
+    expect(fs.readFileSync(realSettings, 'utf8')).toBe('{"a":1}')
+    const accountSettings = path.join(accountDir, 'settings.json')
+    expect(fs.lstatSync(accountSettings).isFile()).toBe(true)
+    expect(fs.readFileSync(accountSettings, 'utf8')).toBe('{"b":2}')
+    expect(fs.existsSync(`${accountSettings}.pre-share`)).toBe(false)
+  })
+
+  it('still propagates and relinks under the default profile', () => {
+    setProfileForTests(null)
+
+    ensureSharedUserPieces(accountDir, path.join(home, '.claude'), 'heal')
+
+    expect(fs.readFileSync(realSettings, 'utf8')).toBe('{"b":2}')
+    const accountSettings = path.join(accountDir, 'settings.json')
+    expect(fs.lstatSync(accountSettings).isSymbolicLink()).toBe(true)
+    expect(path.resolve(accountDir, fs.readlinkSync(accountSettings))).toBe(realSettings)
   })
 })
