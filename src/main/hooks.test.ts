@@ -331,10 +331,15 @@ describe('under an isolated test profile', () => {
   })
 
   it("tails the profile's own signal file", () => {
-    const watcher = new HookWatcher(() => {})
+    const sessions: (string | null)[] = []
+    const watcher = new HookWatcher((event) => sessions.push(event.sessionId))
     try {
       watcher.start()
-      expect(fs.existsSync(path.join(home, '.ada-dev', 'ada-hooks.jsonl'))).toBe(true)
+      const signal = path.join(home, '.ada-dev', 'ada-hooks.jsonl')
+      expect(fs.existsSync(signal)).toBe(true)
+      fs.appendFileSync(signal, JSON.stringify({ hook_event_name: 'Stop', session_id: 'dev-1' }) + '\n')
+      watcher['drain']()
+      expect(sessions).toEqual(['dev-1'])
       expect(fs.readdirSync(realDir)).toEqual(['settings.json'])
     } finally {
       watcher.dispose()
