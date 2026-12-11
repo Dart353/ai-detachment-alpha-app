@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react'
 import type { Terminal as XTerm } from '@xterm/xterm'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button, Modal, TextInput } from '../ui'
 import { useApp } from '../../store/app'
 import { useTerminalPane } from '../../hooks/useTerminalPane'
@@ -193,7 +194,7 @@ export default function AccountMint({ open, onClose }: AccountMintProps): JSX.El
         </>
       ) : (
         <>
-          <div className="ada-set-card-hint" style={{ marginTop: 0 }}>
+          <div className="ada-set-card-hint ada-set-card-hint--flush">
             Sign in with the other account in the browser window that opens. The account is added as
             soon as the token prints.
           </div>
@@ -208,7 +209,12 @@ export default function AccountMint({ open, onClose }: AccountMintProps): JSX.El
             aria-expanded={pasteOpen}
             onClick={() => setPasteOpen((value) => !value)}
           >
-            {pasteOpen ? '▾' : '▸'} Paste token instead
+            {pasteOpen ? (
+              <ChevronDown size={14} aria-hidden="true" className="ada-mint-paste-chevron" />
+            ) : (
+              <ChevronRight size={14} aria-hidden="true" className="ada-mint-paste-chevron" />
+            )}
+            Paste token instead
           </button>
           {pasteOpen && (
             <div className="ada-set-field">

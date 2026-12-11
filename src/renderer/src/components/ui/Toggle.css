@@ -1,11 +1,13 @@
-/* The settings switch: a 28×16 track whose knob slides 12px on. */
+/* The settings switch: a 30×18 pressed track whose knob slides 12px on. "On"
+   is the neutral on-fill, never the accent. Focus is the global ring on the
+   button. */
 
 .ada-toggle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0;
-  border: 0;
+  border: none;
   background: transparent;
   cursor: pointer;
 }
@@ -18,40 +20,37 @@
 .ada-toggle-track {
   position: relative;
   flex: 0 0 auto;
-  width: 28px;
-  height: 16px;
-  border-radius: 8px;
-  background: var(--ada-line-12);
+  width: 30px;
+  height: 18px;
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   transition: background 120ms ease;
 }
 
 .ada-toggle-on .ada-toggle-track {
-  background: var(--ada-accent);
+  background: var(--ada-on-fill);
 }
 
 .ada-toggle-knob {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--ada-text-strong);
+  background: var(--ada-text-muted);
   transition: transform 120ms ease;
 }
 
 .ada-toggle-on .ada-toggle-knob {
+  background: var(--ada-bg-app);
   transform: translateX(12px);
 }
 
 .ada-toggle-label {
-  font-size: 11px;
-  color: var(--ada-text-muted);
-}
-
-.ada-toggle:focus-visible .ada-toggle-track {
-  outline: 1px solid var(--ada-accent-pane-border);
-  outline-offset: 2px;
+  font-size: 12.5px;
+  color: var(--ada-text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {

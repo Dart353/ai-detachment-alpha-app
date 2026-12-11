@@ -26,65 +26,80 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--ada-radius-row);
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--ada-radius-seg);
   background: transparent;
-  font-size: 12px;
+  font-family: var(--ada-font-ui);
+  font-size: 12.5px;
+  font-weight: 400;
   color: var(--ada-text-muted);
   white-space: nowrap;
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-ws-tab:hover {
+  background: var(--ada-wash);
   color: var(--ada-text-secondary);
 }
 
-.ada-ws-tab--active {
-  background: var(--ada-accent-tab-bg);
-  border-color: var(--ada-accent-tab-border);
-  font-weight: 600;
-  color: var(--ada-accent-text);
+/* The open workspace lifts out of the bar as a sheet-toned tab. */
+.ada-ws-tab--active,
+.ada-ws-tab--active:hover {
+  background: var(--ada-plane-sheet);
+  box-shadow: var(--ada-lift-tile);
+  font-weight: 400;
+  color: var(--ada-text-strong);
 }
 
 .ada-ws-tab-count {
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 400;
-  color: var(--ada-text-muted);
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
 }
 
 .ada-ws-tab[data-dragging] {
   opacity: 0.5;
 }
 
-/* The insertion bar a reorder drag lands on. */
-.ada-ws-tab--drop-before::before,
-.ada-ws-tab--drop-after::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--ada-accent);
+/* The insertion bar a reorder drag lands on: a 2px edge drawn inside the tab.
+   Warm, as short-lived drag feedback. */
+.ada-ws-tab--drop-before {
+  box-shadow: inset 2px 0 0 var(--ada-focus-ring);
 }
 
-.ada-ws-tab--drop-before::before {
-  left: -3px;
+.ada-ws-tab--drop-after {
+  box-shadow: inset -2px 0 0 var(--ada-focus-ring);
 }
 
-.ada-ws-tab--drop-after::after {
-  right: -3px;
+.ada-ws-tab--active.ada-ws-tab--drop-before {
+  box-shadow: inset 2px 0 0 var(--ada-focus-ring), var(--ada-lift-tile);
 }
 
+.ada-ws-tab--active.ada-ws-tab--drop-after {
+  box-shadow: inset -2px 0 0 var(--ada-focus-ring), var(--ada-lift-tile);
+}
+
+/* The quiet "+" at the end of the strip. */
 .ada-ws-tab-add {
-  padding: 5px 10px;
+  width: 28px;
+  justify-content: center;
+  padding: 0;
   font-size: 13px;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-muted);
 }
 
 .ada-ws-tab-add:hover {
   color: var(--ada-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-ws-tab {
+    transition: none;
+  }
 }
 
 .ada-ws-tab-input {

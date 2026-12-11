@@ -17,6 +17,8 @@ export interface TextInputProps extends NativeInputProps {
   /** Escape — usually "abandon this rename". */
   onEscape?: () => void
   size?: 'sm' | 'md'
+  /** Off unless asked for: names, paths and commands would all be flagged as misspelt. */
+  spellCheck?: boolean
 }
 
 /**
@@ -26,7 +28,7 @@ export interface TextInputProps extends NativeInputProps {
  * rename box would spawn panes and echo what you typed into a shell.
  */
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
-  { value, onChange, placeholder, mono, onEnter, onEscape, size = 'md', className, ...rest },
+  { value, onChange, placeholder, mono, onEnter, onEscape, size = 'md', spellCheck = false, className, ...rest },
   ref
 ) {
   const classes = ['ada-input']
@@ -41,6 +43,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
       className={classes.join(' ')}
       value={value}
       placeholder={placeholder}
+      spellCheck={spellCheck}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
         event.stopPropagation()

@@ -5,9 +5,16 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { Check, ChevronRight, Folder, Send, X } from 'lucide-react'
-import type { TodoItem, TodoTargets } from '../../../../shared/types'
-import { AGENT_CHIP_LABEL, agentChip, findTargetPane, progress } from '../../lib/todos'
+import type { PaneStatus, TodoItem, TodoTargets } from '../../../../shared/types'
+import {
+  AGENT_CHIP_LABEL,
+  agentChip,
+  findTargetPane,
+  progress,
+  type AgentChipState
+} from '../../lib/todos'
 import { useTodos } from '../../store/todos'
+import { ClaudeMark } from '../ui'
 
 /** Icon size for every glyph on the board (design: 12–14px, muted grey). */
 export const ICON = 13
@@ -23,6 +30,16 @@ export interface TodoRowProps {
   /** The title is being edited in place (F2 or the menu's Edit). */
   editing: boolean
   onEditingChange: (editing: boolean) => void
+}
+
+/** The status dot each agent chip state wears (the shared .ada-dot recipe). */
+const AGENT_DOT: Record<AgentChipState, PaneStatus> = {
+  working: 'working',
+  queued: 'idle',
+  attention: 'attention',
+  finished: 'done',
+  done: 'done',
+  closed: 'exited'
 }
 
 /** A text field that saves on Enter or blur and gives up on Escape. */
@@ -85,7 +102,7 @@ function Checkbox({
       className={classes.join(' ')}
       onClick={onToggle}
     >
-      <Check size={small ? 9 : 10} strokeWidth={3.5} aria-hidden="true" />
+      <Check size={12} strokeWidth={2.5} aria-hidden="true" />
     </button>
   )
 }
@@ -160,7 +177,7 @@ export function TodoRow({
                   onClick={onToggleExpanded}
                 >
                   <ChevronRight
-                    size={10}
+                    size={12}
                     strokeWidth={2.5}
                     className={`ada-todo-chev${expanded ? ' ada-todo-chev--open' : ''}`}
                     aria-hidden="true"
@@ -176,7 +193,7 @@ export function TodoRow({
               )}
               {item.workspace && (
                 <span className="ada-todo-chip ada-todo-chip--ws">
-                  <Folder size={10} aria-hidden="true" />
+                  <Folder size={12} aria-hidden="true" />
                   {item.workspace}
                 </span>
               )}
@@ -188,8 +205,13 @@ export function TodoRow({
                   onClick={openPane}
                   disabled={chip === 'closed'}
                 >
-                  <span className="ada-todo-agent-dot" aria-hidden="true" />
-                  <span>✻ {paneName}</span>
+                  <span className={`ada-dot ada-dot--${AGENT_DOT[chip]} ada-todo-agent-dot`} aria-hidden="true" />
+                  <span className="ada-todo-agent-name">
+                    <span className="ada-todo-agent-mark">
+                      <ClaudeMark size={12} />
+                    </span>
+                    {paneName}
+                  </span>
                   {AGENT_CHIP_LABEL[chip] && <span>· {AGENT_CHIP_LABEL[chip]}</span>}
                 </button>
               )}
@@ -222,6 +244,7 @@ export function TodoRow({
         <div className="ada-todo-ask ada-todo-ask--finished">
           <span>Agent finished.</span>
           <button type="button" className="ada-todo-pill ada-todo-pill--done" onClick={() => toggle(item.id)}>
+            <Check size={12} strokeWidth={2.5} aria-hidden="true" />
             Check off
           </button>
           <button type="button" className="ada-todo-pill" onClick={openPane}>
@@ -282,13 +305,13 @@ export function TodoRow({
                 aria-label={`Remove ${sub.title}`}
                 onClick={() => removeSub(item.id, sub.id)}
               >
-                <X size={11} aria-hidden="true" />
+                <X size={12} aria-hidden="true" />
               </button>
             </div>
           ))}
           <input
             className="ada-todo-sub-add"
-            placeholder="+ Add item"
+            placeholder="Add item"
             aria-label="Add checklist item"
             value={subDraft}
             onChange={(event) => setSubDraft(event.target.value)}

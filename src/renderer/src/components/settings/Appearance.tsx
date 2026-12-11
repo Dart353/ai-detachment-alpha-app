@@ -27,25 +27,27 @@ export default function Appearance(): JSX.Element {
 
       <div className="ada-set-cards">
         <div className="ada-set-card">
-          <SettingRow label="Terminal font">
-            <Select
-              value={settings.termFontFamily}
-              options={FONT_OPTIONS}
-              width={190}
-              ariaLabel="Terminal font"
-              onChange={(value) => updateSettings({ termFontFamily: value })}
-            />
-          </SettingRow>
-          <SettingRow label="Terminal font size">
-            <Stepper
-              value={settings.termFontSize}
-              min={MIN_FONT_SIZE}
-              max={MAX_FONT_SIZE}
-              suffix="px"
-              ariaLabel="Terminal font size"
-              onChange={(value) => updateSettings({ termFontSize: value })}
-            />
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow label="Terminal font">
+              <Select
+                value={settings.termFontFamily}
+                options={FONT_OPTIONS}
+                width={190}
+                ariaLabel="Terminal font"
+                onChange={(value) => updateSettings({ termFontFamily: value })}
+              />
+            </SettingRow>
+            <SettingRow label="Terminal font size">
+              <Stepper
+                value={settings.termFontSize}
+                min={MIN_FONT_SIZE}
+                max={MAX_FONT_SIZE}
+                suffix="px"
+                ariaLabel="Terminal font size"
+                onChange={(value) => updateSettings({ termFontSize: value })}
+              />
+            </SettingRow>
+          </div>
           <div
             className="ada-appearance-preview"
             style={{
@@ -58,16 +60,18 @@ export default function Appearance(): JSX.Element {
         </div>
 
         <div className="ada-set-card">
-          <SettingRow
-            label="Workspace tabs"
-            description="Show the workspace strip in the title bar. The sidebar switches workspaces either way."
-          >
-            <Toggle
-              checked={settings.showWorkspaceTabs}
-              ariaLabel="Workspace tabs"
-              onChange={(checked) => updateSettings({ showWorkspaceTabs: checked })}
-            />
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow
+              label="Workspace tabs"
+              description="Show the workspace strip in the title bar. The sidebar switches workspaces either way."
+            >
+              <Toggle
+                checked={settings.showWorkspaceTabs}
+                ariaLabel="Workspace tabs"
+                onChange={(checked) => updateSettings({ showWorkspaceTabs: checked })}
+              />
+            </SettingRow>
+          </div>
         </div>
       </div>
     </>

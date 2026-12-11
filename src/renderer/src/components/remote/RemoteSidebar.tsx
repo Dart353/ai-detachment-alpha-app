@@ -3,14 +3,16 @@
  * its open workspaces nested beneath it, and their panes beneath those. Clicking
  * a pane selects it for the terminal on the right; the machine and workspace
  * rows carry the menus that act on the far desktop (open a folder, add a pane,
- * forget the machine), and the header's + pairs a new one.
+ * forget the machine), and the top row pairs a new one.
  *
  * Reuses the local sidebar's row classes so both trees read as the same thing.
  */
-import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronDown, ChevronRight, Ellipsis, Plus } from 'lucide-react'
+import { useEffect, useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { ChevronDown, ChevronRight, Ellipsis, Monitor, Plus } from 'lucide-react'
 import { Button, ContextMenu, Modal, type MenuItem } from '../ui'
 import { useRemote, waitingCount } from '../../store/remote'
+import { useNow } from '../../hooks/useUsage'
+import { rowText, shortAgo } from '../../lib/sidebarRow'
 import type { RemoteMachine } from '../../../../shared/types'
 import type { FeedPane, FeedWorkspace } from '../../../../shared/relayProtocol'
 import { NeedsYouChip } from '../WorkbenchBadge'
@@ -24,6 +26,15 @@ import './remote.css'
 /** Icon size for every glyph in the tree (design: 12–14px, muted grey). */
 const ICON = 13
 
+/** The machine heading's monitor glyph and its fold chevron (design: 14 and 12, dim). */
+const MACHINE_ICON = 14
+const MACHINE_CHEVRON = 12
+
+/** The top "Add machine" row's plus (design: 14, dim, as the New agent row's). */
+const ADD_ICON = 14
+
+/** How often the tree's ages ("seen 2 h ago", "4 min ago") are re-read. */
+const AGO_TICK_MS = 30_000
 
 type MenuAnchor =
   | { kind: 'machine'; hostId: string; x: number; y: number }
@@ -84,18 +95,12 @@ export function RemoteSidebar(): JSX.Element {
 
   return (
     <aside className="ada-sidebar">
-      <div className="ada-sidebar-head">
-        <span className="ada-sidebar-title">MACHINES</span>
-        <Button
-          variant="icon"
-          size="sm"
-          aria-label="Add a machine"
-          title="Add a machine"
-          onClick={() => setAddingMachine(true)}
-        >
-          <Plus size={ICON} />
-        </Button>
-      </div>
+      {/* No eyebrow: the machine headings say what the tree is. Adding a machine
+          is the top row, shaped like the local tree's New agent row. */}
+      <button type="button" className="ada-sb-newagent" onClick={() => setAddingMachine(true)}>
+        <Plus size={ADD_ICON} className="ada-sb-newagent-plus" aria-hidden="true" />
+        <span className="ada-sb-newagent-label">Add machine</span>
+      </button>
 
       <div className="ada-sidebar-tree">
         {machines.length === 0 && (
@@ -163,22 +168,52 @@ interface MachineNodeProps {
   onWorkspaceMenu: (workspaceId: string, event: ReactMouseEvent) => void
 }
 
+/** "Online", or "Offline · seen 2 h ago" (just "Offline" when it was never seen). */
+function machineNote(machine: RemoteMachine, nowMs: number): string {
+  if (machine.online) return 'Online'
+  if (machine.lastSeen > 0) return `Offline · seen ${shortAgo(machine.lastSeen, nowMs)}`
+  return 'Offline'
+}
+
 function MachineNode({ machine, onMachineMenu, onWorkspaceMenu }: MachineNodeProps): JSX.Element {
-  const folded = useRemote((state) => state.folded[machine.hostId] === true)
+  const storedFolded = useRemote((state) => state.folded[machine.hostId] === true)
   const toggleFold = useRemote((state) => state.toggleFold)
+  // An offline machine's tree is its last picture, so it shows collapsed until
+  // opened here. That is this view's default, not a fold the store keeps, and it
+  // applies again each time the machine goes offline.
+  const [openedOffline, setOpenedOffline] = useState(false)
+  useEffect(() => {
+    if (machine.online) setOpenedOffline(false)
+  }, [machine.online])
+  const folded = storedFolded || (!machine.online && !openedOffline)
+  const nowMs = useNow(AGO_TICK_MS)
   const allPanes = machinePanes(machine)
   const waiting = waitingCount(allPanes)
-  const rowClasses = ['ada-sb-row', 'ada-sb-ws']
+  const rowClasses = ['ada-sb-row', 'ada-sb-ws', 'ada-remote-machine']
+  if (!machine.online) rowClasses.push('ada-remote-machine--offline')
+
+  const onToggleFold = (): void => {
+    if (machine.online) {
+      toggleFold(machine.hostId)
+      return
+    }
+    // Opening an offline machine clears a stored fold too, or it stays shut.
+    if (storedFolded) toggleFold(machine.hostId)
+    setOpenedOffline(folded)
+  }
 
   return (
-    <div className="ada-sb-node" style={machine.online ? undefined : { opacity: 0.55 }}>
-      <div className={rowClasses.join(' ')} title={machine.online ? undefined : 'Offline'}>
-        <FoldChevron folded={folded} noun="machine" onToggle={() => toggleFold(machine.hostId)} />
-        <span
-          className={`ada-sb-dot ada-sb-dot--${machine.online ? 'working' : 'exited'}`}
-          aria-hidden="true"
+    <div className="ada-sb-node">
+      <div className={rowClasses.join(' ')}>
+        <FoldChevron
+          folded={folded}
+          noun="machine"
+          size={MACHINE_CHEVRON}
+          onToggle={onToggleFold}
         />
-        <span className="ada-sb-ws-name">{machineName(machine)}</span>
+        <Monitor size={MACHINE_ICON} className="ada-remote-machine-icon" aria-hidden="true" />
+        <span className="ada-remote-machine-name">{machineName(machine)}</span>
+        <span className="ada-remote-machine-note">{machineNote(machine, nowMs)}</span>
         {waiting > 0 ? (
           <span className="ada-sb-count" title="waiting for you">
             {waiting}
@@ -206,6 +241,7 @@ function MachineNode({ machine, onMachineMenu, onWorkspaceMenu }: MachineNodePro
               key={workspace.id}
               hostId={machine.hostId}
               workspace={workspace}
+              nowMs={nowMs}
               onMenu={(event) => onWorkspaceMenu(workspace.id, event)}
             />
           ))}
@@ -220,10 +256,12 @@ function MachineNode({ machine, onMachineMenu, onWorkspaceMenu }: MachineNodePro
 interface WorkspaceNodeProps {
   hostId: string
   workspace: FeedWorkspace
+  /** For the one-line rows' ages. */
+  nowMs: number
   onMenu: (event: ReactMouseEvent) => void
 }
 
-function WorkspaceNode({ hostId, workspace, onMenu }: WorkspaceNodeProps): JSX.Element {
+function WorkspaceNode({ hostId, workspace, nowMs, onMenu }: WorkspaceNodeProps): JSX.Element {
   const foldKey = `${hostId}/${workspace.id}`
   const folded = useRemote((state) => state.folded[foldKey] === true)
   const toggleFold = useRemote((state) => state.toggleFold)
@@ -289,6 +327,7 @@ function WorkspaceNode({ hostId, workspace, onMenu }: WorkspaceNodeProps): JSX.E
             <PaneRow
               key={pane.id}
               pane={pane}
+              nowMs={nowMs}
               active={selected?.hostId === hostId && selected.paneId === pane.id}
               onSelect={() => select({ hostId, workspaceId: workspace.id, paneId: pane.id })}
             />
@@ -314,15 +353,30 @@ function WorkspaceNode({ hostId, workspace, onMenu }: WorkspaceNodeProps): JSX.E
 
 interface PaneRowProps {
   pane: FeedPane
+  nowMs: number
   active: boolean
   onSelect: () => void
 }
 
-function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
+/** Today's subline: "Claude Code · working", "Terminal · waiting". */
+function paneSubline(pane: FeedPane): string {
+  return `${kindLabel(pane.kind)} · ${pane.status === 'attention' ? 'waiting' : pane.status}`
+}
+
+function PaneRow({ pane, nowMs, active, onSelect }: PaneRowProps): JSX.Element {
   // A file viewer has no terminal to stream; it is listed, but not openable.
   const selectable = pane.kind !== 'viewer'
-  const classes = ['ada-sb-row', 'ada-sb-pane']
-  if (active) classes.push('ada-sb-pane--active')
+  const status = dotStatus(pane.status)
+  // The same words as a local row: an age for done, "File" for a viewer.
+  const text = rowText({
+    kind: pane.kind,
+    status,
+    subtitle: paneSubline(pane),
+    lastActivityMs: pane.lastActivity,
+    nowMs
+  })
+  const classes = ['ada-sb-row', 'ada-sb-pane', text.sub ? 'ada-sb-pane--two' : 'ada-sb-pane--one']
+  if (active) classes.push('ada-sb-pane--active', 'ada-row-sel')
   if (!selectable) classes.push('ada-remote-pane--inert')
 
   return (
@@ -341,13 +395,19 @@ function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
         }
       }}
     >
-      <span className={`ada-sb-dot ada-sb-dot--${dotStatus(pane.status)}`} aria-hidden="true" />
+      <span
+        className={`ada-dot ada-dot--${status} ada-sb-dot ada-sb-dot--${status}`}
+        aria-hidden="true"
+      />
       <span className="ada-sb-label">
         <span className="ada-sb-pane-name">{pane.name}</span>
-        <span className="ada-sb-sub">
-          {kindLabel(pane.kind)} · {pane.status === 'attention' ? 'waiting' : pane.status}
-        </span>
+        {text.sub && (
+          <span className={`ada-sb-sub${status === 'attention' ? ' ada-sb-sub--warn' : ''}`}>
+            {text.sub}
+          </span>
+        )}
       </span>
+      {text.meta && <span className="ada-sb-meta">{text.meta}</span>}
     </div>
   )
 }
@@ -357,10 +417,11 @@ function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
 interface FoldChevronProps {
   folded: boolean
   noun: string
+  size?: number
   onToggle: () => void
 }
 
-function FoldChevron({ folded, noun, onToggle }: FoldChevronProps): JSX.Element {
+function FoldChevron({ folded, noun, size = ICON, onToggle }: FoldChevronProps): JSX.Element {
   return (
     <button
       type="button"
@@ -372,7 +433,7 @@ function FoldChevron({ folded, noun, onToggle }: FoldChevronProps): JSX.Element 
         onToggle()
       }}
     >
-      {folded ? <ChevronRight size={ICON} /> : <ChevronDown size={ICON} />}
+      {folded ? <ChevronRight size={size} /> : <ChevronDown size={size} />}
     </button>
   )
 }

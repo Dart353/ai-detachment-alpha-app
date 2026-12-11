@@ -1,7 +1,8 @@
-/* The app mark's chevrons fade in left to right, hold, then settle back together
-   (design ask: "a fading animation where the chevrons fade in left to right and
-   repeats"). The resting opacities live here so the static mark and the peak of
-   the loop are the same image — the fade-back gradient is part of the brand. */
+/* The app mark holds still by default: only the needs-you dot pulses. A caller
+   that passes `animated` gets the loop — the chevrons fade in left to right,
+   hold, then settle back together. The resting opacities live here so the
+   static mark and the peak of the loop are the same image — the fade-back
+   gradient is part of the brand. */
 
 .ada-logo__c1 {
   --rest: 1;

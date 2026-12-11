@@ -727,19 +727,19 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
   }
 
   const applyOptions = [
-    { value: 'group:grids', label: 'GRIDS', disabled: true },
+    { value: 'group:grids', label: 'Grids', disabled: true },
     ...ZONE_PRESETS.filter((preset) => preset.group === 'grid').map((preset) => ({
       value: `preset:${preset.id}`,
       label: preset.label
     })),
-    { value: 'group:arrangements', label: 'ARRANGEMENTS', disabled: true },
+    { value: 'group:arrangements', label: 'Arrangements', disabled: true },
     ...ZONE_PRESETS.filter((preset) => preset.group === 'arrangement').map((preset) => ({
       value: `preset:${preset.id}`,
       label: preset.label
     })),
     ...(layouts.length
       ? [
-          { value: 'group:saved', label: 'SAVED', disabled: true },
+          { value: 'group:saved', label: 'Saved', disabled: true },
           ...layouts.map((saved) => ({ value: `saved:${saved.id}`, label: saved.name }))
         ]
       : [])
@@ -831,7 +831,7 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
   })()
 
   /**
-   * The faint accent gridlines: the snap substrate at the canvas's REAL size, so
+   * The faint gridlines: the snap substrate at the canvas's REAL size, so
    * a cell on screen is the cell a drag will snap to rather than a decoration
    * that happens to look similar.
    */
@@ -839,7 +839,7 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
     const stepX = surfacePx.w / Math.max(1, draft.snap.cols)
     const stepY = surfacePx.h / Math.max(1, draft.snap.rows)
     if (stepX < 2 || stepY < 2) return {}
-    const line = 'rgba(var(--ada-accent-rgb), 0.07)'
+    const line = 'var(--ada-wash)'
     return {
       backgroundImage: [
         `repeating-linear-gradient(to right, transparent 0, transparent ${stepX - 1}px, ${line} ${stepX - 1}px, ${line} ${stepX}px)`,
@@ -889,7 +889,7 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
       <div className="ada-zone-bar">
         <span className="ada-zone-bar-title">Edit zones</span>
 
-        <span className="ada-zone-bar-label">APPLY</span>
+        <span className="ada-zone-bar-label">Apply</span>
         <Select
           size="sm"
           value=""
@@ -899,7 +899,7 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
           onChange={applyChoice}
         />
 
-        <span className="ada-zone-bar-label">ARRANGE</span>
+        <span className="ada-zone-bar-label">Arrange</span>
         <Button
           variant="outline"
           size="sm"
@@ -934,7 +934,7 @@ export default function ZoneEditor({ workspaceId, onClose }: ZoneEditorProps): J
           Delete
         </Button>
 
-        <span className="ada-zone-bar-label">GRID</span>
+        <span className="ada-zone-bar-label">Grid</span>
         <Select
           size="sm"
           value={snapValue}

@@ -15,7 +15,7 @@ export interface ToggleProps {
 /**
  * The settings switch. A button rather than a checkbox, because `role="switch"`
  * is what announces "on / off" instead of "checked"; the whole row is the hit
- * target so the 28×16 track never has to be aimed at.
+ * target so the 30×18 track never has to be aimed at.
  */
 export function Toggle({
   checked,

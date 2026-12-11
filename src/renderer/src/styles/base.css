@@ -15,11 +15,9 @@ body,
 
 body {
   margin: 0;
-  background: var(--ada-bg-window);
+  background: var(--ada-plane-base);
   color: var(--ada-text-primary);
-  font-family: var(--ada-font-ui);
-  font-size: 12px;
-  line-height: 1.4;
+  font: var(--ada-type-ui);
   -webkit-font-smoothing: antialiased;
   /* The app is chrome, not a document: a stray drag must not paint a text
      selection across the UI. Terminals and text views opt back in themselves. */
@@ -34,15 +32,23 @@ textarea {
   color: inherit;
 }
 
-/* Thin themed scrollbars — the default light ones cut through the dark chrome. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ada-line-12) transparent;
+/* One focus mark for the whole app: a warm outline for keyboard focus only.
+   Components do not draw their own focus borders or glows. */
+:focus-visible {
+  outline: 2px solid var(--ada-focus-ring);
+  outline-offset: 2px;
 }
 
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Themed scrollbars — the default light ones cut through the dark chrome. An 8px
+   round thumb, no track. Webkit rules only: Chromium ignores them on any element
+   that sets scrollbar-width or scrollbar-color, so never set those here. */
 *::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 
 *::-webkit-scrollbar-track {
@@ -50,15 +56,8 @@ textarea {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: var(--ada-line-10);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 6px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--ada-line-16);
-  background-clip: padding-box;
+  background: var(--ada-scroll-thumb);
+  border-radius: var(--ada-radius-chip);
 }
 
 *::-webkit-scrollbar-corner {

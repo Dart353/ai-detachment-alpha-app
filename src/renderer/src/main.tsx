@@ -11,6 +11,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/recipes.css'
 
 // Mark the host platform so chrome can adapt per-OS — the title bar reserving
 // room for the macOS traffic lights is the case that needs it today.

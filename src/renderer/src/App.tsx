@@ -179,7 +179,7 @@ export default function App(): JSX.Element {
             <Button variant="ghost" onClick={closeGuard.keepOpen}>
               Keep working
             </Button>
-            <Button variant="primary" onClick={closeGuard.quitAnyway}>
+            <Button variant="primary" danger onClick={closeGuard.quitAnyway}>
               Quit anyway
             </Button>
           </>

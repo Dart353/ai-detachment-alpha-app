@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react'
-import { Button, Modal, TextInput } from '../ui'
+import { Button, ClaudeMark, Modal, TextInput } from '../ui'
 import { useApp } from '../../store/app'
 import { uid } from '../../lib/ids'
 import type { CustomAgent } from '../../../../shared/types'
@@ -19,7 +19,7 @@ function preview(prompt: string): string {
 }
 
 /**
- * Settings → Custom agents: the saved roles an empty zone's right-click menu
+ * Settings, then Custom agents: the saved roles an empty zone's right-click menu
  * offers under "Custom agent". Opening one spawns Claude Code and sends the
  * prompt as its first message, so a reviewer starts reviewing without the
  * slash command being typed each time.
@@ -56,14 +56,16 @@ export default function CustomAgents(): JSX.Element {
     <>
       <div className="ada-set-title">Custom agents</div>
       <div className="ada-set-sub">
-        Saved roles for Claude Code. Right-click an empty zone → Custom agent to open one: a new
-        Claude Code pane starts and is sent the prompt as its first message.
+        Saved roles for Claude Code. Right-click an empty zone and choose Custom agent to open one: a
+        new Claude Code pane starts and is sent the prompt as its first message.
       </div>
 
       <div className="ada-set-cards">
         <div className="ada-set-card">
           <div className="ada-set-card-head">
-            <span className="ada-set-glyph ada-set-glyph--accent">✻</span>
+            <span className="ada-set-glyph ada-set-glyph--accent">
+              <ClaudeMark size={14} />
+            </span>
             <span className="ada-set-card-title">Agents</span>
             <span className="ada-set-card-spacer" />
             <Button size="sm" onClick={() => setDraft({ id: null, name: '', prompt: '' })}>

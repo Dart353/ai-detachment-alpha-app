@@ -1,10 +1,12 @@
-/* The usage meter (design README 4a). Track and fill share a radius of half the
-   height, so the bar reads as a capsule at either size. */
+/* The usage meter (design README 4a). A pressed, round track with a neutral fill:
+   meters never wear the accent. Track and fill share a radius of half the
+   height, so the bar reads as a capsule at any size. */
 
 .ada-meter {
   width: 100%;
   overflow: hidden;
-  background: var(--ada-line-10);
+  background: var(--ada-plane-deep);
+  box-shadow: var(--ada-press-well);
 }
 
 .ada-meter-fill {
@@ -12,13 +14,11 @@
   transition: width 200ms ease;
 }
 
-.ada-meter-accent .ada-meter-fill {
-  background: var(--ada-accent);
-}
-
-/* Background windows: reported, not the one in play. */
+/* Both tones paint the same neutral fill; the class names stay so callers that
+   pass a tone do not change. */
+.ada-meter-accent .ada-meter-fill,
 .ada-meter-neutral .ada-meter-fill {
-  background: var(--ada-text-muted);
+  background: var(--ada-text-dim);
 }
 
 /* At or past the threshold every tone turns warm — the palette stops here, there

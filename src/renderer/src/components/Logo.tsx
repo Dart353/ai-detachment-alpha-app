@@ -6,7 +6,8 @@ interface LogoProps {
   height: number
   /** Stroke width in viewBox units; the title bar mark uses the default. */
   strokeWidth?: number
-  /** Loop the left-to-right chevron fade; honours prefers-reduced-motion. */
+  /** Loop the left-to-right chevron fade (off by default: the mark holds still);
+   *  honours prefers-reduced-motion. */
   animated?: boolean
   className?: string
 }
@@ -20,7 +21,7 @@ export default function Logo({
   width,
   height,
   strokeWidth = 3,
-  animated = true,
+  animated = false,
   className
 }: LogoProps): JSX.Element {
   const classes = ['ada-logo']

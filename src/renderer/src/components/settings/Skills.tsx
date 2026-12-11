@@ -17,7 +17,7 @@ const GROUPS: { source: SkillSource; label: string; hint: string }[] = [
 ]
 
 /**
- * Settings → Skills: every SKILL.md Claude Code can see from this machine,
+ * Settings, then Skills: every SKILL.md Claude Code can see from this machine,
  * grouped by where it came from. Clicking one reads it right here, in place of
  * the list — a skill is a document, and Settings should not send you elsewhere
  * to read one.

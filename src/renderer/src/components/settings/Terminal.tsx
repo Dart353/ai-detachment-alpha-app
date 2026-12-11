@@ -52,29 +52,31 @@ export default function Terminal(): JSX.Element {
 
       <div className="ada-set-cards">
         <div className="ada-set-card">
-          <SettingRow label="Shell path override" description="Used for new panes.">
-            <TextInput
-              value={shellDraft}
-              mono
-              size="sm"
-              placeholder="Default login shell"
-              aria-label="Shell path override"
-              style={{ width: 260 }}
-              onChange={setShellDraft}
-              onEnter={commitShell}
-              onBlur={(event) => commitShell(event.currentTarget.value)}
-            />
-          </SettingRow>
-          <SettingRow
-            label="Fullscreen TUI"
-            description="Keeps Claude Code's input pinned to the bottom of the pane."
-          >
-            <Toggle
-              checked={settings.fullscreenTui}
-              ariaLabel="Fullscreen TUI"
-              onChange={(checked) => updateSettings({ fullscreenTui: checked })}
-            />
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow label="Shell path override" description="Used for new panes.">
+              <TextInput
+                value={shellDraft}
+                mono
+                size="sm"
+                placeholder="Default login shell"
+                aria-label="Shell path override"
+                style={{ width: 260 }}
+                onChange={setShellDraft}
+                onEnter={commitShell}
+                onBlur={(event) => commitShell(event.currentTarget.value)}
+              />
+            </SettingRow>
+            <SettingRow
+              label="Fullscreen TUI"
+              description="Keeps Claude Code's input pinned to the bottom of the pane."
+            >
+              <Toggle
+                checked={settings.fullscreenTui}
+                ariaLabel="Fullscreen TUI"
+                onChange={(checked) => updateSettings({ fullscreenTui: checked })}
+              />
+            </SettingRow>
+          </div>
         </div>
 
         <div className={`ada-set-card${windows ? '' : ' ada-set-card--dim'}`}>

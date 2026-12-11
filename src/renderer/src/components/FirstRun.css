@@ -1,5 +1,5 @@
 /* First run (design README 1e): the centred column the app opens on when no
-   folder has been chosen yet. */
+   folder has been chosen yet, on a sheet inset from the window edges. */
 
 .ada-firstrun {
   flex: 1;
@@ -8,22 +8,20 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  margin: 0 var(--ada-sheet-inset) var(--ada-sheet-inset);
   overflow-y: auto;
-  background: var(--ada-bg-window);
+  font-family: var(--ada-font-ui);
 }
 
 .ada-firstrun-brand {
   margin-top: 16px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--ada-text-muted);
+  font: var(--ada-type-title);
+  color: var(--ada-text-strong);
 }
 
 .ada-firstrun-headline {
-  margin-top: 10px;
-  font-size: 19px;
-  font-weight: 700;
+  margin-top: 12px;
+  font: var(--ada-type-page);
   color: var(--ada-text-strong);
 }
 
@@ -38,8 +36,8 @@
 
 .ada-firstrun-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 26px;
+  gap: 12px;
+  margin-top: 24px;
 }
 
 .ada-firstrun-recent {
@@ -49,10 +47,9 @@
 
 .ada-firstrun-recent-label {
   margin-bottom: 8px;
-  font-size: 10px;
+  font: var(--ada-type-small);
   font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-secondary);
 }
 
 .ada-firstrun-recent-list {
@@ -64,39 +61,50 @@
 .ada-firstrun-recent-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 12px;
-  border: 0;
+  height: var(--ada-size-row);
+  padding: 0 12px;
+  border: none;
   border-radius: var(--ada-radius-row);
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background 120ms;
 }
 
-/* The top row is the one you almost always want, so it reads as pre-picked.
-   No token: .04 is below the hairline ramp, a wash rather than a surface. */
-.ada-firstrun-recent-row:first-child,
 .ada-firstrun-recent-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ada-wash);
+}
+
+/* The top row is the one you almost always want, so it reads as pre-picked:
+   the tile tone, the same as a selected row. */
+.ada-firstrun-recent-row:first-child {
+  background: var(--ada-plane-tile);
 }
 
 .ada-firstrun-recent-caret {
-  font-size: 12px;
-  color: var(--ada-text-muted);
+  flex: none;
+  color: var(--ada-text-dim);
 }
 
 .ada-firstrun-recent-name {
-  font-size: 12px;
+  font: var(--ada-type-ui);
   color: var(--ada-text-secondary);
 }
 
 .ada-firstrun-recent-path {
   margin-left: auto;
   font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font-size: 11.5px;
+  color: var(--ada-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-firstrun-recent-row {
+    transition: none;
+  }
 }

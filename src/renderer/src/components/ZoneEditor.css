@@ -1,13 +1,14 @@
 /* The zone editor (design README 1d): a 44px toolbar, the canvas with the snap
-   substrate drawn on it, and a 30px status line. The root is opaque — the live
-   grid is still mounted underneath and must not show through. */
+   substrate drawn on it, and a 30px status line. Toolbar and status line sit on
+   the base plane; the canvas is the sheet. The root is opaque — the live grid is
+   still mounted underneath and must not show through. */
 
 .ada-zone-editor {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--ada-bg-window);
+  background: var(--ada-plane-base);
   color: var(--ada-text-primary);
   font-family: var(--ada-font-ui);
 }
@@ -21,37 +22,37 @@
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  background: var(--ada-bg-sidebar);
-  border-top: 1px solid var(--ada-line-06);
-  border-bottom: 1px solid var(--ada-line-06);
+  background: var(--ada-plane-base);
 }
 
 .ada-zone-bar-title {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ada-text-strong);
   margin-right: 4px;
 }
 
 .ada-zone-bar-label {
   margin-left: 6px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--ada-text-faint);
+  font-size: 12px;
+  color: var(--ada-text-muted);
 }
 
 .ada-zone-bar-spacer {
   flex: 1;
 }
 
-/* 12px/700 on the accent fill, per the mockup's Done button. */
+/* 12px on the accent fill, per the mockup's Done button: the editor's one
+   primary button. */
 .ada-zone-done {
   font-size: 12px;
 }
 
 /* === canvas ================================================================ */
 
+/* The canvas is the sheet (the .ada-sheet recipe), inset 8px from the base. Its
+   radius matches the zones', which sit flush in its corners, so the clip never
+   cuts a corner handle. */
 .ada-zone-body {
   flex: 1;
   min-height: 0;
@@ -63,7 +64,9 @@
   flex: 1;
   min-width: 0;
   margin: 8px;
+  background-color: var(--ada-plane-sheet);
   border-radius: var(--ada-radius-pane);
+  box-shadow: var(--ada-lift-sheet);
   overflow: hidden;
   touch-action: none;
   cursor: crosshair;
@@ -73,26 +76,29 @@
   cursor: grabbing;
 }
 
-/* An existing zone: an accent outline over the substrate, with its occupant
-   named on a chip in the middle. */
+/* An existing zone: a wash over the substrate with its occupant named on a chip
+   in the middle. Zones touch, so each keeps a neutral 1px edge; the warm tone
+   is only for the gesture previews below. */
 .ada-zone {
   position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(var(--ada-accent-rgb), 0.55);
   border-radius: var(--ada-radius-pane);
-  background: rgba(var(--ada-accent-rgb), 0.05);
+  background: var(--ada-wash);
+  outline: 1px solid var(--ada-wash-press);
+  outline-offset: -1px;
 }
 
 .ada-zone--selected {
-  border: 2px solid var(--ada-accent);
+  background: var(--ada-wash-hover);
 }
 
-/* The zones a Shift-click could merge with the current selection. */
+/* The zones a Shift-click could merge with the current selection: a neutral
+   dashed edge in the corner brackets' tone. */
 .ada-zone--mergeable {
-  border-style: dashed;
-  background: rgba(var(--ada-accent-rgb), 0.09);
+  outline: 2px dashed var(--ada-text-muted);
+  outline-offset: -2px;
 }
 
 /* While a gesture runs, everything it is not acting on steps back. */
@@ -102,9 +108,9 @@
 
 .ada-zone-chip {
   padding: 10px 16px;
-  background: var(--ada-bg-popover);
-  border: 1px solid var(--ada-line-12);
-  border-radius: var(--ada-radius-pane);
+  background: var(--ada-plane-tile);
+  border-radius: var(--ada-radius-card);
+  box-shadow: var(--ada-light-top);
   text-align: center;
   pointer-events: none;
 }
@@ -124,8 +130,8 @@
 .ada-zone-chip-size {
   display: block;
   margin-top: 2px;
-  font-family: var(--ada-font-mono);
-  font-size: 10.5px;
+  font: var(--ada-type-meta);
+  font-variant-numeric: tabular-nums;
   color: var(--ada-text-muted);
 }
 
@@ -143,13 +149,12 @@
   inset: 0;
   margin: auto;
   border-radius: 2px;
-  background: var(--ada-accent);
-  opacity: 0;
-  transition: opacity 120ms ease;
+  background: transparent;
+  transition: background 120ms;
 }
 
 .ada-zone-handle:hover::after {
-  opacity: 0.85;
+  background: var(--ada-wash-press);
 }
 
 .ada-zone-handle--left,
@@ -196,7 +201,7 @@
   height: 2px;
 }
 
-/* Corner brackets: two borders of an L, so the handle reads as "this corner"
+/* Corner brackets: two edges of an L, so the handle reads as "this corner"
    rather than as a dot floating near it. They belong to the zone under the
    pointer — showing them on every zone at once turns the canvas into confetti. */
 .ada-zone-corner {
@@ -204,7 +209,6 @@
   width: 18px;
   height: 18px;
   opacity: 0;
-  transition: opacity 120ms ease;
 }
 
 .ada-zone:hover .ada-zone-corner,
@@ -217,7 +221,8 @@
   content: '';
   position: absolute;
   inset: 4px;
-  border: 2px solid var(--ada-accent);
+  border-style: solid;
+  border-color: var(--ada-text-muted);
 }
 
 .ada-zone-corner--nw {
@@ -227,8 +232,7 @@
 }
 
 .ada-zone-corner--nw::after {
-  border-right: 0;
-  border-bottom: 0;
+  border-width: 2px 0 0 2px;
   border-top-left-radius: 4px;
 }
 
@@ -239,8 +243,7 @@
 }
 
 .ada-zone-corner--ne::after {
-  border-left: 0;
-  border-bottom: 0;
+  border-width: 2px 2px 0 0;
   border-top-right-radius: 4px;
 }
 
@@ -251,8 +254,7 @@
 }
 
 .ada-zone-corner--sw::after {
-  border-right: 0;
-  border-top: 0;
+  border-width: 0 0 2px 2px;
   border-bottom-left-radius: 4px;
 }
 
@@ -263,18 +265,19 @@
 }
 
 .ada-zone-corner--se::after {
-  border-left: 0;
-  border-top: 0;
+  border-width: 0 2px 2px 0;
   border-bottom-right-radius: 4px;
 }
 
 /* === gesture previews ====================================================== */
 
+/* These live only while a drag runs, so they may wear the warm focus-ring tone. */
+
 /* A substrate cell the draw currently owns. */
 .ada-zone-cell {
   position: absolute;
-  background: rgba(var(--ada-accent-rgb), 0.1);
-  outline: 1px solid rgba(var(--ada-accent-rgb), 0.22);
+  background: var(--ada-wash-hover);
+  outline: 1px solid var(--ada-wash-press);
   outline-offset: -1px;
   pointer-events: none;
 }
@@ -284,24 +287,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--ada-accent);
   border-radius: var(--ada-radius-pane);
-  background: rgba(var(--ada-accent-rgb), 0.12);
+  background: var(--ada-wash-hover);
+  outline: 2px solid var(--ada-focus-ring);
+  outline-offset: -2px;
   pointer-events: none;
 }
 
 .ada-zone-draw--invalid,
 .ada-zone-cut--invalid {
-  border-color: var(--ada-warn);
+  outline-color: var(--ada-warn);
 }
 
 .ada-zone-draw-chip {
   padding: 8px 14px;
-  background: var(--ada-bg-app);
+  background: var(--ada-plane-tile);
   border-radius: var(--ada-radius-button);
-  font-size: 11.5px;
+  box-shadow: var(--ada-light-top);
+  font: var(--ada-type-meta);
   font-weight: 600;
-  color: var(--ada-accent-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-strong);
 }
 
 /* The grab dot the drawn rectangle hangs from. */
@@ -312,7 +318,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--ada-accent);
+  background: var(--ada-focus-ring);
 }
 
 /* The two halves a live cut would produce. */
@@ -321,25 +327,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed rgba(var(--ada-accent-rgb), 0.6);
   border-radius: var(--ada-radius-pane);
-  background: rgba(var(--ada-accent-rgb), 0.08);
+  background: var(--ada-wash);
+  outline: 2px dashed var(--ada-focus-ring);
+  outline-offset: -2px;
   pointer-events: none;
 }
 
 .ada-zone-cut-chip {
   padding: 4px 9px;
-  background: var(--ada-bg-app);
+  background: var(--ada-plane-tile);
   border-radius: var(--ada-radius-chip);
-  font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-accent-text);
+  box-shadow: var(--ada-light-top);
+  font: var(--ada-type-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-secondary);
 }
 
 /* The line a cut, an edge drag or a corner drag is placing. */
 .ada-zone-guide {
   position: absolute;
-  background: var(--ada-accent);
+  background: var(--ada-focus-ring);
   pointer-events: none;
 }
 
@@ -363,8 +371,8 @@
   justify-content: center;
   gap: 6px;
   padding: 0 16px;
-  font-size: 11px;
-  color: var(--ada-text-faint);
+  font: var(--ada-type-meta);
+  color: var(--ada-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -376,8 +384,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ada-zone-handle::after,
-  .ada-zone-corner {
+  .ada-zone-handle::after {
     transition: none;
   }
 }

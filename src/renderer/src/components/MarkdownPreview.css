@@ -28,24 +28,18 @@
 }
 
 .ada-md h1 {
-  font-size: 20px;
+  font-size: 18px;
 }
 .ada-md h2 {
-  font-size: 17px;
+  font-size: 15px;
 }
 .ada-md h3 {
-  font-size: 15px;
+  font-size: 14px;
 }
 .ada-md h4,
 .ada-md h5,
 .ada-md h6 {
   font-size: 13px;
-}
-
-.ada-md h1,
-.ada-md h2 {
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--ada-line-08);
 }
 
 .ada-md p,
@@ -58,20 +52,47 @@
 
 .ada-md ul,
 .ada-md ol {
-  padding-left: 1.4em;
+  padding-left: 18px;
 }
 
 .ada-md li {
-  margin: 0.2em 0;
+  margin: 3px 0;
+}
+
+/* Bullets are small dim dots; a task list keeps its checkboxes instead. */
+.ada-md ul:not(.contains-task-list) {
+  list-style: none;
+}
+
+.ada-md ul:not(.contains-task-list) > li {
+  position: relative;
+}
+
+.ada-md ul:not(.contains-task-list) > li::before {
+  content: '';
+  position: absolute;
+  top: calc(0.825em - 2.5px);
+  left: -12px;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-text-dim);
+}
+
+.ada-md ol > li::marker {
+  color: var(--ada-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ada-md a {
   color: var(--ada-accent-text);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ada-accent-text) 40%, transparent);
+  text-underline-offset: 2px;
 }
 
 .ada-md a:hover {
-  text-decoration: underline;
+  text-decoration-color: var(--ada-accent-text);
 }
 
 .ada-md strong {
@@ -80,59 +101,70 @@
 }
 
 .ada-md blockquote {
-  padding: 0 0 0 12px;
-  border-left: 2px solid var(--ada-line-12);
-  color: var(--ada-text-muted);
+  padding: 8px 12px;
+  border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-well);
+  color: var(--ada-text-secondary);
 }
 
+.ada-md blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* A 1px block of tone, not a line. */
 .ada-md hr {
-  margin: 1.4em 0;
+  height: 1px;
+  margin: 16px 0;
   border: none;
-  border-top: 1px solid var(--ada-line-08);
+  background: var(--ada-wash-press);
 }
 
 .ada-md img {
   max-width: 100%;
-  border-radius: var(--ada-radius-chip);
+  border-radius: var(--ada-radius-row);
 }
 
 /* An image reference nothing could be resolved for. */
 .ada-md-img-missing {
-  color: var(--ada-text-disabled);
+  color: var(--ada-text-dim);
   font-size: 11.5px;
-  font-style: italic;
 }
 
 /* === code =================================================================== */
 
 .ada-md code {
-  padding: 1px 5px;
-  border-radius: var(--ada-radius-chip);
-  background: var(--ada-line-06);
+  padding: 1px 6px 2px;
+  border-radius: var(--ada-radius-inline);
+  background: var(--ada-plane-well);
+  color: var(--ada-text-secondary);
   font-family: var(--ada-font-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .ada-md pre {
   margin: 0 0 1em;
-  padding: 10px 12px;
+  padding: 12px 14px;
   overflow-x: auto;
-  border: 1px solid var(--ada-line-06);
   border-radius: var(--ada-radius-card);
-  background: var(--ada-bg-term);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
 }
 
 .ada-md pre code {
   padding: 0;
+  border-radius: 0;
   background: none;
+  color: var(--ada-text-primary);
+  font-size: 12px;
   line-height: 1.6;
 }
 
-/* rehype-highlight's classes, mapped onto the app's own palette. */
+/* rehype-highlight's classes, mapped onto the app's greys plus accent-text for
+   keywords. Warn and done keep their status meaning, so no syntax colour uses
+   them. */
 .ada-md .hljs-comment,
 .ada-md .hljs-quote {
-  color: var(--ada-text-disabled);
-  font-style: italic;
+  color: var(--ada-text-muted);
 }
 
 .ada-md .hljs-keyword,
@@ -145,13 +177,13 @@
 .ada-md .hljs-string,
 .ada-md .hljs-attr,
 .ada-md .hljs-regexp {
-  color: var(--ada-done);
+  color: var(--ada-text-secondary);
 }
 
 .ada-md .hljs-number,
 .ada-md .hljs-symbol,
 .ada-md .hljs-meta {
-  color: var(--ada-warn);
+  color: var(--ada-text-tertiary);
 }
 
 .ada-md .hljs-title,
@@ -171,7 +203,7 @@
 .ada-md th,
 .ada-md td {
   padding: 5px 9px;
-  border: 1px solid var(--ada-line-08);
+  border: 1px solid var(--ada-line-06);
   text-align: left;
 }
 

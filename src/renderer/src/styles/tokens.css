@@ -1,5 +1,5 @@
 /**
- * The design's token set (docs/design/README.md → "Design Tokens").
+ * The design's token set (docs/design/layered-sheets.md, the Layered sheets spec).
  * Every colour, radius and chrome size the UI is allowed to use lives here;
  * component stylesheets reference these variables and never repeat a literal.
  */
@@ -17,7 +17,7 @@
   /* Surfaces, darkest page shell outward to the popovers that float over it */
   --ada-bg-app: #111114;
   --ada-bg-window: #1c1c1f;
-  --ada-bg-sidebar: #161619;
+  --ada-bg-sidebar: #161619; /* legacy; the sidebar sits on --ada-plane-base */
   --ada-bg-pane-header: #141417;
   --ada-bg-term: #0b0b0d;
   --ada-bg-popover: #202025;
@@ -32,7 +32,9 @@
   --ada-text-faint: #67676f;
   --ada-text-disabled: #59595f;
 
-  /* Hairlines — dividers and borders are white at a handful of fixed alphas */
+  /* Hairlines — white at a handful of fixed alphas: tables, diff views and
+     terminal splits (the grid divider) only, plus one deliberate exception,
+     the frameless window's edge (App.css) */
   --ada-line-05: rgba(255, 255, 255, 0.05);
   --ada-line-06: rgba(255, 255, 255, 0.06);
   --ada-line-08: rgba(255, 255, 255, 0.08);
@@ -41,34 +43,81 @@
   --ada-line-12: rgba(255, 255, 255, 0.12);
   --ada-line-16: rgba(255, 255, 255, 0.16);
 
-  /* Accent surfaces at the opacities the mockups settled on */
-  --ada-accent-tab-bg: rgba(var(--ada-accent-rgb), 0.12);
-  --ada-accent-tab-border: rgba(var(--ada-accent-rgb), 0.32);
-  --ada-accent-row-bg: rgba(var(--ada-accent-rgb), 0.11);
-  --ada-accent-row-border: rgba(var(--ada-accent-rgb), 0.3);
-  --ada-accent-pane-border: rgba(var(--ada-accent-rgb), 0.5);
+  /* Planes: depth from tone. Raised planes carry a little accent ("closer to
+     the light"); recessed planes stay cool. Drop to 2% if raised planes read
+     pink on Windows. */
+  --ada-plane-mix: 3%;
+  --ada-plane-base: var(--ada-bg-app); /* titlebar + sidebar */
+  --ada-plane-sheet: color-mix(in srgb, var(--ada-accent) var(--ada-plane-mix), var(--ada-bg-window));
+  --ada-plane-tile: color-mix(in srgb, var(--ada-accent) var(--ada-plane-mix), var(--ada-bg-popover));
+  --ada-plane-well: var(--ada-bg-pane-header);
+  --ada-plane-deep: var(--ada-bg-term);
+  --ada-plane-rest: var(--ada-bg-window); /* unfocused grid panes */
+
+  /* Washes */
+  --ada-wash: rgba(255, 255, 255, 0.045);
+  --ada-wash-hover: rgba(255, 255, 255, 0.07);
+  --ada-wash-press: rgba(255, 255, 255, 0.09);
+  --ada-scrim: rgba(0, 0, 0, 0.5);
+  --ada-scroll-thumb: rgba(255, 255, 255, 0.12);
+
+  /* Light and elevation */
+  --ada-light-top: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --ada-lift-sheet: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 6px rgba(0, 0, 0, 0.22),
+    0 34px 70px -30px rgba(0, 0, 0, 0.75);
+  --ada-lift-tile: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.32),
+    0 10px 22px -14px rgba(0, 0, 0, 0.65);
+  --ada-press-well: inset 0 1px 3px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+  /* The warm rim is the rgba(248, 205, 187, 0.12) layer. */
+  --ada-shadow-float: inset 0 1px 0 rgba(248, 205, 187, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 6px 16px rgba(0, 0, 0, 0.32), 0 22px 56px -6px rgba(0, 0, 0, 0.72);
+  --ada-shadow-popover: var(--ada-shadow-float);
+  --ada-focus-ring: rgba(248, 205, 187, 0.6); /* outline: 2px solid; outline-offset: 2px */
+
+  /* Ink and fills */
+  --ada-ink-on-accent: #1a1a1a;
+  --ada-accent-hover: color-mix(in srgb, var(--ada-accent) 88%, var(--ada-accent-text));
+  --ada-accent-press: color-mix(in srgb, var(--ada-accent) 88%, var(--ada-bg-app));
+  --ada-on-fill: var(--ada-text-secondary); /* checked / switched-on fill, ink = --ada-bg-app */
 
   /* Shape */
-  --ada-radius-pane: 8px;
-  --ada-radius-popover: 10px;
-  --ada-radius-card: 10px;
-  --ada-radius-row: 7px;
-  --ada-radius-button: 7px;
-  --ada-radius-chip: 5px;
+  --ada-radius-sheet: 20px; /* phone 24px */
+  --ada-radius-dialog: 20px;
+  --ada-radius-pane: 14px;
+  --ada-radius-card: 14px; /* blocks, wells, tiles, composer */
+  --ada-radius-popover: 14px;
+  --ada-radius-row: 9px;
+  --ada-radius-button: 9px;
+  --ada-radius-track: 10px; /* segmented track */
+  --ada-radius-seg: 7px; /* segment inside track */
+  --ada-radius-inline: 5px; /* inline code, kbd, checkbox */
+  --ada-radius-chip: 999px; /* chips, Send, meter */
 
   /* Chrome sizes */
   --ada-size-titlebar: 40px;
-  --ada-size-pane-header: 32px;
+  --ada-size-pane-header: 40px;
   --ada-size-toolbar: 44px;
-  --ada-size-sidebar: 244px;
+  --ada-size-sidebar: 264px;
   --ada-size-rail: 46px;
   --ada-size-settings-nav: 212px;
   --ada-grid-gap: 8px;
-
-  /* Elevation */
-  --ada-shadow-popover: 0 18px 50px rgba(0, 0, 0, 0.55);
+  --ada-size-chat-header: 68px;
+  --ada-size-column: 768px;
+  --ada-size-row: 32px; /* log steps, single-line sidebar rows, menu items 30 */
+  --ada-size-row-2: 46px; /* two-line agent rows */
+  --ada-sheet-inset: 8px; /* sheet gap to window edge (right, bottom) */
 
   /* Type: UI chrome vs. everything that must align in columns */
   --ada-font-ui: 'Segoe UI', system-ui, sans-serif;
   --ada-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Type roles (weights 400 and 600 only) */
+  --ada-type-page: 600 18px/1.3 var(--ada-font-ui);
+  --ada-type-title: 600 16px/1.3 var(--ada-font-ui); /* letter-spacing: -0.1px */
+  --ada-type-body: 400 14px/1.65 var(--ada-font-ui);
+  --ada-type-ui: 400 13px/1.45 var(--ada-font-ui);
+  --ada-type-small: 400 12.5px/1.45 var(--ada-font-ui);
+  --ada-type-meta: 400 11.5px/1.4 var(--ada-font-ui);
+  --ada-type-code: 400 12px/1.6 var(--ada-font-mono);
+  --ada-type-code-inline: 400 12.5px/1.4 var(--ada-font-mono);
 }

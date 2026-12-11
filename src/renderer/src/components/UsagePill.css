@@ -1,32 +1,28 @@
 /* The titlebar usage pill (design README 4a). A quiet chip: the numbers carry
-   the meaning, the box only has to hold them together. */
+   the meaning, the wash only has to hold them together. No accent: the bar is
+   neutral until the window is nearly spent, then it turns warn. */
 
 .ada-usage-pill {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
-  border-radius: var(--ada-radius-row);
-  /* The one wash between the .06 and .08 hairlines the tokens name — the design
-     asks for .07 here and there is no token for it. */
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid var(--ada-line-10);
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-wash);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-usage-pill:hover {
-  border-color: var(--ada-line-16);
-}
-
-.ada-usage-pill:focus-visible {
-  outline: 1px solid var(--ada-accent-pane-border);
-  outline-offset: 2px;
+  background: var(--ada-wash-hover);
 }
 
 .ada-usage-pill-pct {
-  font-family: var(--ada-font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--ada-text-secondary);
 }
 
@@ -34,8 +30,8 @@
   display: block;
   width: 46px;
   height: 4px;
-  border-radius: 2px;
-  background: var(--ada-line-12);
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-plane-deep);
   overflow: hidden;
 }
 
@@ -46,17 +42,16 @@
 }
 
 .ada-usage-pill-left {
-  font-size: 10px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--ada-text-dim);
 }
 
-/* The threshold palette, shared by every usage fill outside the Meter itself. */
-.ada-usage-fill--accent {
-  background: var(--ada-accent);
-}
-
+/* The threshold palette, shared by every usage fill outside the Meter itself.
+   Accent and neutral paint the same dim fill: meters never wear the accent. */
+.ada-usage-fill--accent,
 .ada-usage-fill--neutral {
-  background: var(--ada-text-muted);
+  background: var(--ada-text-dim);
 }
 
 .ada-usage-fill--warn {
@@ -64,6 +59,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ada-usage-pill,
   .ada-usage-pill-fill {
     transition: none;
   }

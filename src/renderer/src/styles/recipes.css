@@ -1,0 +1,214 @@
+/**
+ * The Layered sheets recipes (docs/design/layered-sheets.md): the reusable
+ * planes, controls and status marks every surface builds from. Tokens only;
+ * component stylesheets add these classes or reuse the same token recipe and
+ * never invent a variant.
+ */
+
+/* Sheet: the conversation, settings content or the focused pane. The one long
+   shadow on a screen. */
+.ada-sheet {
+  background: var(--ada-plane-sheet);
+  border-radius: var(--ada-radius-sheet);
+  box-shadow: var(--ada-lift-sheet);
+}
+
+/* Tile: something you act on, resting on the sheet. Tone plus top light only;
+   the --lift variant is for things lifted for action. */
+.ada-tile {
+  background: var(--ada-plane-tile);
+  border-radius: var(--ada-radius-card);
+  box-shadow: var(--ada-light-top);
+}
+
+.ada-tile--lift {
+  box-shadow: var(--ada-lift-tile);
+}
+
+/* Well: the machine's record, pressed into the sheet. */
+.ada-well {
+  background: var(--ada-plane-well);
+  border-radius: var(--ada-radius-card);
+  box-shadow: var(--ada-press-well);
+}
+
+/* Deep: terminal and live output, the lowest plane. */
+.ada-deep {
+  background: var(--ada-plane-deep);
+  border-radius: var(--ada-radius-card);
+  box-shadow: var(--ada-press-well);
+}
+
+/* Segmented control: a pressed track with the selected segment lifted out of
+   it. The weight stays 400 when selected so labels do not shift. In the
+   titlebar the track is deep and the selected segment takes the sheet tone. */
+.ada-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--ada-radius-track);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
+}
+
+.ada-seg--deep {
+  --ada-seg-on: var(--ada-plane-sheet);
+  background: var(--ada-plane-deep);
+}
+
+.ada-seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--ada-radius-seg);
+  background: transparent;
+  font: var(--ada-type-small);
+  color: var(--ada-text-muted);
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.ada-seg-item:hover {
+  color: var(--ada-text-secondary);
+}
+
+.ada-seg-item.is-on,
+.ada-seg-item[aria-pressed='true'],
+.ada-seg-item[aria-selected='true'] {
+  background: var(--ada-seg-on, var(--ada-plane-tile));
+  box-shadow: var(--ada-lift-tile);
+  color: var(--ada-text-strong);
+  font-weight: 400;
+}
+
+/* Tab join: the selected row becomes a tab of the sheet beside it, joined by
+   two 12px concave fillets. The parent must have 8px of right padding and must
+   not clip overflow; where the join cannot touch its sheet, use .ada-row-sel.
+   The tab stacks above its sheet so the sheet's shadow never lands on it. */
+.ada-row-tab {
+  position: relative;
+  z-index: 1;
+  background: var(--ada-tab-plane, var(--ada-plane-sheet));
+  margin-right: calc(-1 * var(--ada-sheet-inset));
+  border-radius: 10px 0 0 10px;
+  box-shadow: var(--ada-light-top);
+}
+
+.ada-row-tab::before,
+.ada-row-tab::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.ada-row-tab::before {
+  top: -12px;
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 11.5px,
+    var(--ada-tab-plane, var(--ada-plane-sheet)) 12px
+  );
+}
+
+.ada-row-tab::after {
+  bottom: -12px;
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent 11.5px,
+    var(--ada-tab-plane, var(--ada-plane-sheet)) 12px
+  );
+}
+
+/* Selected row fallback: a tile-tone row, no fillets, no shadow. */
+.ada-row-sel {
+  background: var(--ada-plane-tile);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+/* Float: menus, popovers, dialogs and toasts. */
+.ada-float {
+  background: var(--ada-plane-tile);
+  border-radius: var(--ada-radius-popover);
+  box-shadow: var(--ada-shadow-float);
+  animation: ada-float-in 160ms ease-out;
+}
+
+@keyframes ada-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Keyboard hint: a small pressed well in the UI face, never mono. */
+.ada-kbd {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--ada-radius-inline);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
+  font: 400 11px/18px var(--ada-font-ui);
+  color: var(--ada-text-tertiary);
+}
+
+/* Status dot: the same 7px dot in the sidebar, headers and panes. Only the
+   needs-you dot pulses. */
+.ada-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.ada-dot--working {
+  background: var(--ada-accent);
+}
+
+.ada-dot--attention {
+  background: var(--ada-warn);
+  animation: ada-needs-pulse 1.8s ease-in-out infinite;
+}
+
+.ada-dot--idle {
+  background: var(--ada-text-disabled);
+}
+
+.ada-dot--done {
+  background: var(--ada-done);
+}
+
+.ada-dot--exited {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ada-text-dim);
+}
+
+@keyframes ada-needs-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-float {
+    animation: none;
+  }
+
+  .ada-dot--attention {
+    animation: none;
+  }
+}

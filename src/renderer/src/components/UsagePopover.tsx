@@ -76,7 +76,7 @@ export default function UsagePopover({ open, anchorRef, onClose }: UsagePopoverP
 
       <div className="ada-usage-divider" />
 
-      <div className="ada-usage-caption">THIS WINDOW, BY SESSION</div>
+      <div className="ada-usage-caption">This window, by session</div>
       {rows.length === 0 ? (
         <div className="ada-usage-empty">No Claude sessions in this window</div>
       ) : (
@@ -96,7 +96,7 @@ export default function UsagePopover({ open, anchorRef, onClose }: UsagePopoverP
         {/* The history screen is not built yet; the affordance is here so the
             popover's shape is final, but it says so rather than pretending. */}
         <button type="button" className="ada-usage-history" disabled title="Coming later">
-          Full history →
+          Full history
         </button>
       </div>
     </Popover>
@@ -158,8 +158,7 @@ function windowNote(usageWindow: UsageWindow, now: number): { text: string; warn
 
 /**
  * The percent readout follows the meter, except that an under-threshold session
- * window reads in the accent's tinted text rather than the accent itself — the
- * full-strength orange is for the bar.
+ * window reads a step brighter than the rest — it is the window in play.
  */
 function pctTone(tone: UsageTone, isSession: boolean): UsageTone {
   if (tone === 'warn') return 'warn'
@@ -174,7 +173,10 @@ function SessionRow({ row }: { row: SessionUsageRow }): JSX.Element {
 
   return (
     <div className="ada-usage-row">
-      <span className={`ada-usage-dot ada-usage-dot--${row.status}`} aria-hidden="true" />
+      <span
+        className={`ada-usage-dot ada-dot ada-dot--${row.status}`}
+        aria-hidden="true"
+      />
       <span className="ada-usage-row-name" title={row.name}>
         {row.name}
       </span>

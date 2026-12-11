@@ -84,8 +84,10 @@ through the `IpcCtx` they are given, never through a captured reference.
   parsed data, never rendered — and types the user's comments into the owning
   pane's PTY.
 - `components/*` — one `.css` beside each component, tokens from
-  `styles/tokens.css`. `Grid.tsx` owns the canvas gestures, `TerminalPane.tsx`
-  one live pane, `paneMenu.tsx` the two context menus as pure builders.
+  `styles/tokens.css`; `styles/recipes.css` holds the reusable plane recipes
+  (sheet, tile, well, deep, segmented track, row tab, float). `Grid.tsx` owns
+  the canvas gestures, `TerminalPane.tsx` one live pane, `paneMenu.tsx` the two
+  context menus as pure builders.
 
 ## Hard rules
 
@@ -109,9 +111,11 @@ through the `IpcCtx` they are given, never through a captured reference.
    account's config directory in the clear.
 6. **No red in the palette.** It tops out at the warn tone `#e0784a`; the accent
    is `#f05219`. Use a token from `styles/tokens.css`, never a literal colour
-   that has one.
-7. **Icons** come from `lucide-react` at 12–14px in the muted grey, except the
-   `✻` glyph for Claude Code and the inline logo SVG.
+   that has one. The look is specified in `docs/design/layered-sheets.md`:
+   depth from tone, never from lines.
+7. **Icons:** lucide-react at 12–16px; ✻ and ✓ as inline SVG (the shared
+   `ClaudeMark` component and lucide's `Check`), never as text. The logo is its
+   own inline SVG.
 8. **Never bake `--no-sandbox` into the app.** It belongs to the smoke harness.
 
 ## Verifying a change

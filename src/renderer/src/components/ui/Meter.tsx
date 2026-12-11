@@ -10,7 +10,9 @@ export interface MeterProps {
   pct: number
   /** `accent` for the window in play, `neutral` for the ones merely reported. */
   tone?: MeterTone
-  height?: 4 | 6
+  height?: 4 | 5 | 6
+  /** The percent at which the meter turns warn; defaults to `WARN_AT_PCT`. */
+  warnAt?: number
   className?: string
   /** Accessible name — "Weekly · Opus", say. */
   label?: string
@@ -24,8 +26,12 @@ const WARN_AT_PCT = 80
  * the projection line beside a meter have to change colour with it, and they are
  * the caller's markup, not ours. The palette has no red: warn is as hot as it gets.
  */
-export function meterTone(pct: number, tone: MeterTone = 'accent'): MeterPaint {
-  return pct >= WARN_AT_PCT ? 'warn' : tone
+export function meterTone(
+  pct: number,
+  tone: MeterTone = 'accent',
+  warnAt: number = WARN_AT_PCT
+): MeterPaint {
+  return pct >= warnAt ? 'warn' : tone
 }
 
 function clampPct(pct: number): number {
@@ -41,11 +47,12 @@ export function Meter({
   pct,
   tone = 'accent',
   height = 6,
+  warnAt = WARN_AT_PCT,
   className,
   label
 }: MeterProps): JSX.Element {
   const value = clampPct(pct)
-  const paint = meterTone(value, tone)
+  const paint = meterTone(value, tone, warnAt)
   return (
     <div
       className={`ada-meter ada-meter-${paint}${className ? ` ${className}` : ''}`}

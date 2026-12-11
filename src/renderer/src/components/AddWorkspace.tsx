@@ -2,7 +2,7 @@ import { useEffect, useState, type JSX, type MouseEvent as ReactMouseEvent } fro
 import { FolderOpen } from 'lucide-react'
 import Logo from './Logo'
 import { LayoutWire } from './LayoutPicker'
-import { Button, ContextMenu, TextInput, type MenuItem } from './ui'
+import { Button, ClaudeMark, ContextMenu, TextInput, type MenuItem } from './ui'
 import { useApp, type PaneInit } from '../store/app'
 import { archiveKey, entryMatchesRoot } from '../lib/archive'
 import { baseName } from '../lib/ids'
@@ -20,10 +20,14 @@ import './AddWorkspace.css'
 const STARTING_PRESETS = ['single', 'cols-2', 'main-side', 'grid-2x2', 'main-2'] as const
 
 /** What a zone may start with. `null` is an empty slot. */
-const PANE_CHOICES: { label: string; init: PaneInit | null; glyph?: string }[] = [
+const PANE_CHOICES: { label: string; init: PaneInit | null; claudeMark?: boolean }[] = [
   { label: 'Empty', init: null },
-  { label: 'Claude Code', init: { kind: 'claude' }, glyph: '✻' },
-  { label: 'Claude Code · plan mode', init: { kind: 'claude', planMode: true }, glyph: '✻' },
+  { label: 'Claude Code', init: { kind: 'claude' }, claudeMark: true },
+  {
+    label: 'Claude Code · plan mode',
+    init: { kind: 'claude', planMode: true },
+    claudeMark: true
+  },
   { label: 'Terminal', init: { kind: 'terminal' } }
 ]
 
@@ -108,7 +112,11 @@ export default function AddWorkspace(): JSX.Element {
   const menuItems = (index: number): MenuItem[] =>
     PANE_CHOICES.map((choice) => ({
       label: choice.label,
-      icon: choice.glyph ? <span className="ada-addws-glyph">{choice.glyph}</span> : undefined,
+      icon: choice.claudeMark ? (
+        <span className="ada-addws-glyph">
+          <ClaudeMark size={14} />
+        </span>
+      ) : undefined,
       onClick: () =>
         setPanes((current) => {
           const next = [...current]
@@ -118,7 +126,7 @@ export default function AddWorkspace(): JSX.Element {
     }))
 
   return (
-    <div className="ada-addws">
+    <div className="ada-addws ada-sheet">
       <div className="ada-addws-scroll">
         <div className="ada-addws-column">
           <div className="ada-addws-mark">
@@ -126,7 +134,7 @@ export default function AddWorkspace(): JSX.Element {
           </div>
           <h1 className="ada-addws-title">Add workspace</h1>
 
-          <div className="ada-addws-label">FOLDER</div>
+          <div className="ada-addws-label">Folder</div>
           <div className="ada-addws-folder">
             <TextInput
               className="ada-addws-folder-field"
@@ -138,7 +146,7 @@ export default function AddWorkspace(): JSX.Element {
               aria-label="Workspace folder"
             />
             <Button
-              variant="primary"
+              variant="outline"
               icon={<FolderOpen size={13} />}
               onClick={() => void chooseFolder()}
             >
@@ -161,7 +169,7 @@ export default function AddWorkspace(): JSX.Element {
             )}
           </div>
 
-          <div className="ada-addws-label">NAME</div>
+          <div className="ada-addws-label">Name</div>
           <TextInput
             value={name}
             placeholder={rootDir ? baseName(rootDir) : 'Workspace name'}
@@ -170,9 +178,7 @@ export default function AddWorkspace(): JSX.Element {
             aria-label="Workspace name"
           />
 
-          <div className="ada-addws-rule" />
-
-          <div className="ada-addws-label">STARTING LAYOUT</div>
+          <div className="ada-addws-label ada-addws-label--section">Starting layout</div>
           <div className="ada-addws-presets">
             {STARTING_PRESETS.map((id) => {
               const candidate = ZONE_PRESETS.find((entry) => entry.id === id)
@@ -198,31 +204,33 @@ export default function AddWorkspace(): JSX.Element {
           </div>
 
           <div className="ada-addws-panes">
-            <div className="ada-addws-label ada-addws-label--tight">PANES</div>
+            <div className="ada-addws-label ada-addws-label--tight">Panes</div>
             <div className="ada-addws-hint ada-addws-hint--tight">
               Click a pane to choose which agent starts in it. Empty panes stay open slots.
             </div>
-            <div className="ada-addws-canvas">
-              {preset.rects.map((rect, index) => {
-                const init = panes[index] ?? null
-                return (
-                  <button
-                    key={`${rect.x}:${rect.y}:${rect.w}:${rect.h}`}
-                    type="button"
-                    className={`ada-addws-zone${init ? ' is-filled' : ''}`}
-                    style={zoneStyle(rect)}
-                    title="Choose what starts in this pane"
-                    onClick={(event) => pickPane(index, event)}
-                  >
-                    {init?.kind === 'claude' && (
-                      <span className="ada-addws-glyph" aria-hidden>
-                        ✻
-                      </span>
-                    )}
-                    {choiceLabel(init)}
-                  </button>
-                )
-              })}
+            <div className="ada-addws-canvas ada-well">
+              <div className="ada-addws-zones">
+                {preset.rects.map((rect, index) => {
+                  const init = panes[index] ?? null
+                  return (
+                    <button
+                      key={`${rect.x}:${rect.y}:${rect.w}:${rect.h}`}
+                      type="button"
+                      className={`ada-addws-zone${init ? ' is-filled' : ''}`}
+                      style={zoneStyle(rect)}
+                      title="Choose what starts in this pane"
+                      onClick={(event) => pickPane(index, event)}
+                    >
+                      {init?.kind === 'claude' && (
+                        <span className="ada-addws-glyph" aria-hidden>
+                          <ClaudeMark size={14} />
+                        </span>
+                      )}
+                      {choiceLabel(init)}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
         </div>

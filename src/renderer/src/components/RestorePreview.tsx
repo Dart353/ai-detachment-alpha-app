@@ -17,7 +17,7 @@ import { FileText, Server, SquareTerminal } from 'lucide-react'
 import type { Pane, Zone } from '../../../shared/types'
 import { useApp } from '../store/app'
 import { relativeTime } from '../lib/relativeTime'
-import { Button, Modal } from './ui'
+import { Button, ClaudeMark, Modal } from './ui'
 import './RestorePreview.css'
 
 /** Dialog width, and the wireframe's gap between zones (as the layout picker). */
@@ -27,7 +27,7 @@ const ZONE_GAP = 3
 /** Longest path the mono line shows before it is middle-ellipsized. */
 const PATH_CHARS = 52
 
-/** `/home/me/dev/api` → `~/dev/api`, so the line reads as a place, not a path. */
+/** `/home/me/dev/api` becomes `~/dev/api`, so the line reads as a place, not a path. */
 function shortenHome(path: string, home: string): string {
   if (!home || !path.startsWith(home)) return path
   const rest = path.slice(home.length)
@@ -67,12 +67,12 @@ function kindLabel(pane: Pane): string {
   }
 }
 
-/** The kind's mark: lucide everywhere, except Claude Code's own ✻. */
+/** The kind's mark: lucide everywhere, except Claude Code's own mark. */
 function PaneGlyph({ pane }: { pane: Pane }): JSX.Element {
   if (pane.kind === 'claude') {
     return (
       <span className="ada-restore-claude" aria-hidden>
-        ✻
+        <ClaudeMark size={13} />
       </span>
     )
   }

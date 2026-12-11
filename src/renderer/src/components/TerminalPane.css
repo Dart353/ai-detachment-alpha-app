@@ -1,39 +1,32 @@
-/* A pane tile: header, optional colour seam, terminal body (design 2a). */
+/* A pane: a sheet holding a header, an optional colour bar and the terminal,
+   which sits in it as a deep well (style spec §6 "Grid view", "Terminal view"). */
 
+/* Unfocused panes rest on the base plane with only the top light; the focused
+   one (a maximized pane is always the focused one) is the sheet. */
 .ada-pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--ada-bg-term);
-  border: 1px solid var(--ada-line-08);
+  background: var(--ada-plane-rest);
   border-radius: var(--ada-radius-pane);
+  box-shadow: var(--ada-light-top);
   /* the rounded corners have to clip the terminal, which paints square */
   overflow: hidden;
 }
 
 .ada-pane.is-focused {
-  border-color: var(--ada-accent-pane-border);
+  background: var(--ada-plane-sheet);
+  box-shadow: var(--ada-lift-sheet);
 }
 
+/* The operator's chosen colour: a rounded bar under the header, inset to the
+   well's width. The colour arrives as the element's inline background. */
 .ada-pane-seam {
   flex: none;
-  height: 2px;
-}
-
-/* A coloured pane wears its colour, not just the seam: the border carries it
-   (full strength when focused, so focus still reads), and the header is tinted
-   with it. The colour arrives as --ada-pane-color from the pane's inline style. */
-.ada-pane.has-color {
-  border-color: color-mix(in srgb, var(--ada-pane-color) 40%, transparent);
-}
-
-.ada-pane.has-color.is-focused {
-  border-color: var(--ada-pane-color);
-}
-
-.ada-pane.has-color .ada-pane-header {
-  background: color-mix(in srgb, var(--ada-pane-color) 16%, var(--ada-bg-pane-header));
+  height: 3px;
+  margin: 0 20px 5px;
+  border-radius: var(--ada-radius-chip);
 }
 
 /* The body is what FitAddon measures: it sizes the grid from this element's
@@ -45,7 +38,11 @@
   flex: 1;
   min-height: 0;
   box-sizing: content-box;
-  padding: 10px 14px;
+  margin: 0 4px 4px;
+  padding: 12px 16px;
+  border-radius: calc(var(--ada-radius-pane) - 4px);
+  background: var(--ada-plane-deep);
+  box-shadow: var(--ada-press-well);
   overflow: hidden;
 }
 

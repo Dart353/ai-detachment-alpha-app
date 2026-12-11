@@ -139,7 +139,7 @@ export default function SavedLayouts({
           }}
         />
         <Button
-          variant="primary"
+          variant="outline"
           size="sm"
           disabled={!newName.trim()}
           title="Save the zones currently on the canvas under this name"
@@ -217,7 +217,7 @@ export default function SavedLayouts({
                   <div className="ada-saved-confirm">
                     <span className="ada-saved-confirm-text">Delete?</span>
                     <Button
-                      variant="primary"
+                      variant="outline"
                       size="sm"
                       danger
                       onClick={() => {

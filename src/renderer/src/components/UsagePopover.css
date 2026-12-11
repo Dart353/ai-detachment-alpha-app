@@ -14,12 +14,12 @@
 
 .ada-usage-title {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ada-text-strong);
 }
 
 .ada-usage-meta {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--ada-text-dim);
 }
 
@@ -29,16 +29,14 @@
   margin-top: 16px;
 }
 
-/* The session block and the week are split by a rule; every per-model week
+/* The session block and the week are split by space; every per-model week
    after them is just another beat of the same rhythm. */
 .ada-usage-block + .ada-usage-block {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .ada-usage-divider {
-  height: 1px;
-  margin: 16px 0;
-  background: var(--ada-line-08);
+  height: 16px;
 }
 
 .ada-usage-block-head {
@@ -56,14 +54,14 @@
 }
 
 .ada-usage-pct {
-  font-family: var(--ada-font-mono);
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-/* The window in play reads in the accent's tinted text; the bar keeps the
-   full-strength orange to itself. */
+/* The window in play reads a step brighter; the accent stays off meters and
+   their numbers. */
 .ada-usage-pct--accent {
-  color: var(--ada-accent-text);
+  color: var(--ada-text-primary);
 }
 
 .ada-usage-pct--neutral {
@@ -79,7 +77,7 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: 6px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--ada-text-dim);
 }
 
@@ -91,69 +89,44 @@
 
 .ada-usage-left {
   flex: none;
-  font-family: var(--ada-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* === this window, by session ================================================ */
 
 .ada-usage-caption {
-  margin-bottom: 10px;
-  font-size: 10px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-muted);
 }
 
 .ada-usage-empty {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ada-text-dim);
 }
 
 .ada-usage-rows {
   display: flex;
   flex-direction: column;
-  gap: 9px;
 }
 
 .ada-usage-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 28px;
 }
 
+/* The dot's look is the shared `.ada-dot` recipe; this class only places it. */
 .ada-usage-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.ada-usage-dot--working {
-  background: var(--ada-accent);
-}
-
-.ada-usage-dot--attention {
-  background: var(--ada-warn);
-}
-
-.ada-usage-dot--idle {
-  background: var(--ada-text-disabled);
-}
-
-.ada-usage-dot--done {
-  background: var(--ada-done);
-}
-
-/* A dead process reads as a hollow ring — present, but no longer lit. */
-.ada-usage-dot--exited {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--ada-text-disabled);
 }
 
 .ada-usage-row-name {
   flex: none;
   width: 92px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ada-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -164,8 +137,9 @@
   flex: 1;
   min-width: 0;
   height: 4px;
-  border-radius: 2px;
-  background: var(--ada-line-10);
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-plane-deep);
+  box-shadow: var(--ada-press-well);
   overflow: hidden;
 }
 
@@ -175,21 +149,22 @@
 }
 
 /* These bars compare sessions with each other, so the threshold rule does not
-   apply: a full bar means "biggest here", not "nearly out". */
+   apply: a full bar means "biggest here", not "nearly out". The focused pane's
+   bar reads a step brighter; meters never wear the accent. */
 .ada-usage-row-fill--accent {
-  background: var(--ada-accent);
+  background: var(--ada-text-muted);
 }
 
 .ada-usage-row-fill--neutral {
-  background: var(--ada-text-muted);
+  background: var(--ada-text-dim);
 }
 
 .ada-usage-row-pct {
   flex: none;
-  width: 30px;
+  width: 32px;
   text-align: right;
-  font-family: var(--ada-font-mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--ada-text-muted);
 }
 
@@ -200,22 +175,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ada-line-08);
+  margin-top: 16px;
 }
 
 .ada-usage-history {
   padding: 0;
-  border: 0;
+  border: none;
   background: transparent;
   font-family: inherit;
-  font-size: 11px;
-  color: var(--ada-accent);
+  font-size: 12px;
+  color: var(--ada-text-muted);
   cursor: pointer;
 }
 
 .ada-usage-history:disabled {
-  opacity: 0.5;
+  color: var(--ada-text-disabled);
   cursor: default;
 }

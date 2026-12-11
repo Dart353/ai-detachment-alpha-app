@@ -12,7 +12,7 @@ export interface WorkbenchBadgeProps {
 
 /**
  * How many of a workspace's workbench tasks are waiting on the user. Nothing
- * at all when none are: a quiet workspace shows no chip.
+ * at all when none are: a quiet workspace shows no mark.
  */
 export function WorkbenchBadge({ rootDir, compact }: WorkbenchBadgeProps): JSX.Element | null {
   // A number, so a page rewrite that leaves the count alone re-renders nothing.
@@ -29,13 +29,18 @@ export function WorkbenchBadge({ rootDir, compact }: WorkbenchBadgeProps): JSX.E
   return <NeedsYouChip count={count} compact={compact} />
 }
 
-/** The chip itself, for a count from anywhere — a local page or a remote feed. */
+/**
+ * The mark itself, for a count from anywhere — a local page or a remote feed.
+ * The words sit in their own span so a tight row can drop them and keep the
+ * count.
+ */
 export function NeedsYouChip({ count, compact }: { count: number; compact?: boolean }): JSX.Element | null {
   if (count === 0) return null
   const label = `${count} ${count === 1 ? 'task needs' : 'tasks need'} you on the workbench`
   return (
     <span className="ada-wb-badge" title={label} aria-label={label}>
-      {compact ? count : `${count} needs you`}
+      <span className="ada-wb-badge-count">{count}</span>
+      {!compact && <span className="ada-wb-badge-words">{' needs you'}</span>}
     </span>
   )
 }

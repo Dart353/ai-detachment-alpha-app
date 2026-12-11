@@ -33,10 +33,10 @@ import './Titlebar.css'
 
 /**
  * Which chrome the bar carries.
- *   full     → the working screen: toggles, workspace tabs, usage, layout, settings
- *   minimal  → first run and the zone editor: the mark and the window controls
- *   settings → the mark, a centred "Settings" label, the window controls
- *   addWorkspace → the same shell, captioned "Add workspace"
+ *   full    : the working screen: toggles, workspace tabs, usage, layout, settings
+ *   minimal : first run and the zone editor: the mark and the window controls
+ *   settings : the mark, a centred "Settings" label, the window controls
+ *   addWorkspace: the same shell, captioned "Add workspace"
  */
 export type TitlebarVariant = 'full' | 'minimal' | 'settings' | 'artifacts' | 'addWorkspace'
 
@@ -44,8 +44,11 @@ export interface TitlebarProps {
   variant: TitlebarVariant
 }
 
-/** Icon size for every glyph in the bar (design: 12–14px, muted grey). */
-const ICON = 13
+/** Icon size for the app's own glyph buttons in the bar (muted grey). */
+const ICON = 16
+
+/** Icon size for the window's minimize, maximize and close controls. */
+const WINDOW_ICON = 14
 
 /**
  * The frameless window's own title bar. The whole strip is a drag region and
@@ -140,7 +143,7 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
             title="Todo board (Ctrl+Shift+T)"
             onClick={toggleTodoBoard}
           >
-            <ListTodo size={14} />
+            <ListTodo size={ICON} />
             {todoBadge && (
               <span className={`ada-titlebar-badge ada-titlebar-badge--${todoBadge.tone}`} aria-hidden="true">
                 {todoBadge.count > 99 ? '99+' : todoBadge.count}
@@ -204,7 +207,7 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
               aria-label="Minimize"
               onClick={() => window.api?.winMinimize()}
             >
-              <Minus size={ICON} />
+              <Minus size={WINDOW_ICON} />
             </Button>
             <Button
               className="ada-nodrag ada-titlebar-winbtn"
@@ -212,7 +215,7 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
               aria-label={maximized ? 'Restore' : 'Maximize'}
               onClick={() => window.api?.winToggleMaximize()}
             >
-              {maximized ? <Copy size={ICON} /> : <Square size={ICON} />}
+              {maximized ? <Copy size={WINDOW_ICON} /> : <Square size={WINDOW_ICON} />}
             </Button>
             <Button
               className="ada-nodrag ada-titlebar-winbtn ada-titlebar-close"
@@ -220,7 +223,7 @@ export default function Titlebar({ variant }: TitlebarProps): JSX.Element {
               aria-label="Close"
               onClick={() => window.api?.winClose()}
             >
-              <X size={ICON} />
+              <X size={WINDOW_ICON} />
             </Button>
           </div>
         </>

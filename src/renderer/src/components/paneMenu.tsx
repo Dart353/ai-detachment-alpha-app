@@ -16,7 +16,7 @@ import type { ClaudeAccount, CustomAgent, Pane } from '../../../shared/types'
 import { DEFAULT_ACCOUNT_ID } from '../../../shared/types'
 import type { PaneInit } from '../store/app'
 import { neighborZoneInDirection, zoneOfPane, type Dir, type ZoneLayout } from '../lib/zones'
-import type { MenuItem } from './ui'
+import { ClaudeMark, type MenuItem } from './ui'
 import './paneMenu.css'
 
 /** Every lucide glyph in a menu is drawn at this size, in the muted grey. */
@@ -30,7 +30,7 @@ const ICON = 13
 function ClaudeGlyph({ muted }: { muted?: boolean }): JSX.Element {
   return (
     <span className={`ada-menu-claude${muted ? ' ada-menu-claude--muted' : ''}`} aria-hidden>
-      ✻
+      <ClaudeMark size={14} />
     </span>
   )
 }
@@ -77,7 +77,7 @@ export interface QuickSpawnContext {
   /** ~/.ssh/config hosts; null while the caller is still reading them. */
   sshHosts: string[] | null
   accounts: ClaudeAccount[]
-  /** Saved roles from Settings → Custom agents, in the order they were saved. */
+  /** Saved roles from Settings, under Custom agents, in the order they were saved. */
   customAgents: CustomAgent[]
   /** False when the workspace has no focused pane to duplicate. */
   canDuplicate: boolean
@@ -105,7 +105,7 @@ function sshHostItems(hosts: string[] | null, pick: (host: string) => void): Men
 /** One row per custom agent: a Claude pane named after it, sent its prompt. */
 function customAgentItems(agents: CustomAgent[], spawn: (init: PaneInit) => void): MenuItem[] {
   if (agents.length === 0) {
-    return [{ label: 'None yet', disabled: true, title: 'Build one in Settings → Custom agents' }]
+    return [{ label: 'None yet', disabled: true, title: 'Build one in Settings, under Custom agents' }]
   }
   return agents.map((agent) => ({
     label: agent.name || 'Untitled agent',
@@ -116,10 +116,10 @@ function customAgentItems(agents: CustomAgent[], spawn: (init: PaneInit) => void
 export function buildQuickSpawnMenu(ctx: QuickSpawnContext): MenuItem[] {
   const items: MenuItem[] = [
     {
-      sectionLabel: 'SPAWN HERE',
+      sectionLabel: 'Spawn here',
       label: 'Claude Code',
       icon: <ClaudeGlyph />,
-      hint: '↵',
+      hint: 'Enter',
       onClick: () => ctx.onSpawn({ kind: 'claude' })
     },
     {

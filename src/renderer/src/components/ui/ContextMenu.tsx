@@ -10,6 +10,7 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
+import { ChevronRight } from 'lucide-react'
 import './ContextMenu.css'
 
 export interface MenuItem {
@@ -17,13 +18,13 @@ export interface MenuItem {
   label: string
   /** Leading glyph, drawn in a fixed 16px slot so labels line up with and without one. */
   icon?: ReactNode
-  /** Trailing hint, mono and muted — a shortcut, or the `↵` on the default action. */
+  /** Trailing hint, dim and in the UI font — a shortcut, or "Enter" on the default action. */
   hint?: string
   /** fired when the item is chosen; omit for pure submenu parents */
   onClick?: () => void
-  /** render a hairline separator above this item */
+  /** start a new group at this item; groups are separated by space, not a line */
   divider?: boolean
-  /** a non-interactive caps heading above this item ("SPAWN HERE") */
+  /** a non-interactive sentence-case heading above this item ("Spawn here") */
   sectionLabel?: string
   /** styled as a caution action (e.g. "Start fresh") */
   danger?: boolean
@@ -314,7 +315,7 @@ function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }
                 <span className="ada-menu-label">{item.label}</span>
                 {hasSub ? (
                   <span className="ada-menu-chevron" aria-hidden="true">
-                    ›
+                    <ChevronRight size={14} />
                   </span>
                 ) : (
                   item.hint && <span className="ada-menu-hint">{item.hint}</span>

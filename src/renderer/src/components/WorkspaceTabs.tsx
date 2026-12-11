@@ -1,4 +1,5 @@
 import { useState, type DragEvent as ReactDragEvent, type JSX } from 'react'
+import { Plus } from 'lucide-react'
 import { ContextMenu, TextInput, type MenuItem } from './ui'
 import { useApp } from '../store/app'
 import { WorkbenchBadge } from './WorkbenchBadge'
@@ -151,7 +152,7 @@ export default function WorkspaceTabs(): JSX.Element {
         title="Add a workspace"
         onClick={() => openAddWorkspace()}
       >
-        +
+        <Plus size={14} />
       </button>
 
       {menu &&

@@ -75,22 +75,22 @@ function cssVar(name: string, fallback: string): string {
  * tokens.css holds, kept as a fallback for a document that has not applied it.
  */
 export function termTheme(focused: boolean): ITheme {
-  const accent = cssVar('--ada-accent', '#f05219')
-  const accentRgb = cssVar('--ada-accent-rgb', '240, 82, 25')
   return {
     background: cssVar('--ada-bg-term', '#0b0b0d'),
     foreground: cssVar('--ada-text-secondary', '#c6c6cc'),
     // The focused pane owns the caret; every other one shows it dimmed, which is
-    // how the grid says "typing lands here" without a second highlight.
-    cursor: focused ? accent : cssVar('--ada-text-dim', '#75757d'),
+    // how the grid says "typing lands here" without a second highlight. Neutral
+    // grey either way: the accent is never a caret or a selection.
+    cursor: focused ? cssVar('--ada-text-secondary', '#c6c6cc') : cssVar('--ada-text-dim', '#75757d'),
     cursorAccent: cssVar('--ada-bg-term', '#0b0b0d'),
-    selectionBackground: `rgba(${accentRgb}, 0.28)`
+    // xterm lays an opaque selection colour down at 30%, so this reads as a
+    // neutral wash (about white at 18% on the deep plane), not a solid block.
+    selectionBackground: cssVar('--ada-text-tertiary', '#a3a3aa')
   }
 }
 
-/** The first family in a CSS font stack, unquoted — what `document.fonts` wants. */
 /**
- * xterm's lineHeight for the spec's 12px/1.6 rows — see termLineHeight.ts. Falls
+ * xterm's lineHeight for ADA's 1.6 rows (not the spec's 1.45) — see termLineHeight.ts. Falls
  * back to the bare ratio when nothing can be measured (a fallback face that is
  * exactly its size tall is the neutral guess).
  */

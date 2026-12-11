@@ -1,9 +1,9 @@
-/* The two bits of markup the menu builders render themselves: Claude Code's ✻
+/* The two bits of markup the menu builders render themselves: Claude Code's mark
    and the pane-colour swatch row. Everything else is a plain ContextMenu row. */
 
 .ada-menu-claude {
+  display: inline-flex;
   color: var(--ada-accent);
-  font-size: 12px;
   line-height: 1;
 }
 
@@ -25,11 +25,17 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--ada-line-12);
-  border-radius: var(--ada-radius-chip);
+  border: none;
+  border-radius: var(--ada-radius-inline);
   cursor: pointer;
 }
 
+/* The current colour: a strong ring past a 1px gap of the menu's tone. A ring
+   drawn with box-shadow, not outline, so the base focus rules (which clear the
+   outline of a mouse-focused button) cannot hide it, and the keyboard focus
+   ring still draws on its own. */
 .ada-pane-swatch.is-on {
-  border-color: var(--ada-text-strong);
+  box-shadow:
+    0 0 0 1px var(--ada-plane-tile),
+    0 0 0 3px var(--ada-text-strong);
 }

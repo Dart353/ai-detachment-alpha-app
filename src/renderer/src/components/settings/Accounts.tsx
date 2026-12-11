@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react'
-import { Button, Modal, TextInput } from '../ui'
+import { Circle, Sparkles, type LucideIcon } from 'lucide-react'
+import { Button, ClaudeMark, Modal, TextInput } from '../ui'
 import { useApp } from '../../store/app'
 import { useRuntime } from '../../store/runtime'
 import { DEFAULT_ACCOUNT_ID, type ClaudeAccount, type Workspace } from '../../../../shared/types'
@@ -7,9 +8,9 @@ import AccountMint from './AccountMint'
 import './settings.css'
 
 /** The CLIs the accounts screen knows about; only Claude Code is wired up. */
-const COMING_LATER = [
-  { glyph: '◍', name: 'Codex' },
-  { glyph: '✦', name: 'Gemini CLI' }
+const COMING_LATER: { Icon: LucideIcon; name: string }[] = [
+  { Icon: Circle, name: 'Codex' },
+  { Icon: Sparkles, name: 'Gemini CLI' }
 ]
 
 const HINT = 'No keys stored. Panes inherit whatever is in your environment.'
@@ -94,7 +95,9 @@ export default function Accounts(): JSX.Element {
       <div className="ada-set-cards">
         <div className="ada-set-card">
           <div className="ada-set-card-head">
-            <span className="ada-set-glyph ada-set-glyph--accent">✻</span>
+            <span className="ada-set-glyph ada-set-glyph--accent">
+              <ClaudeMark size={14} />
+            </span>
             <span className="ada-set-card-title">Claude Code</span>
             <span className="ada-set-card-spacer" />
             <Button size="sm" onClick={() => setMintOpen(true)}>
@@ -121,7 +124,7 @@ export default function Accounts(): JSX.Element {
                   </div>
                   <span className="ada-set-card-spacer" />
                   <span className="ada-set-item-meta">
-                    {panes > 0 ? `used by ${panes} ${panes === 1 ? 'pane' : 'panes'}` : 'idle'}
+                    {panes > 0 ? `Used by ${panes} ${panes === 1 ? 'pane' : 'panes'}` : 'Idle'}
                   </span>
                   {removable &&
                     (confirmRemove === account.id ? (
@@ -149,10 +152,12 @@ export default function Accounts(): JSX.Element {
           </div>
         </div>
 
-        {COMING_LATER.map(({ glyph, name }) => (
+        {COMING_LATER.map(({ Icon, name }) => (
           <div key={name} className="ada-set-card ada-set-card--dim">
             <div className="ada-set-card-head">
-              <span className="ada-set-glyph">{glyph}</span>
+              <span className="ada-set-glyph">
+                <Icon size={14} />
+              </span>
               <span className="ada-set-card-title">{name}</span>
               <span className="ada-set-card-spacer" />
               <Button size="sm" disabled title="Coming later">

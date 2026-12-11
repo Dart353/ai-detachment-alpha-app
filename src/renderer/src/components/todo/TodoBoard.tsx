@@ -9,6 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -32,7 +33,7 @@ import {
   workspaceFilterNames
 } from '../../lib/todos'
 import { previewTag, useTodos } from '../../store/todos'
-import { ContextMenu, Select, type MenuItem } from '../ui'
+import { ContextMenu, Kbd, Select, type MenuItem } from '../ui'
 import { ICON, TodoRow } from './TodoRow'
 import { TodoSend } from './TodoSend'
 import './TodoBoard.css'
@@ -174,7 +175,11 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
     const store = useTodos.getState()
     const tagItems: MenuItem[] = workspaceNames.map((name) => ({
       label: name,
-      hint: item.workspace?.toLowerCase() === name.toLowerCase() ? '✓' : undefined,
+      // labelled, so a screen reader still hears which workspace is the tag
+      icon:
+        item.workspace?.toLowerCase() === name.toLowerCase() ? (
+          <Check size={14} role="img" aria-label="Current" />
+        ) : undefined,
       onClick: () => store.setWorkspace(id, name)
     }))
     if (item.workspace) {
@@ -235,7 +240,9 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
         <>
           <span className="ada-todo-head-count">{openCount}</span>
           <span className="ada-todo-head-next">{nextUp?.title ?? 'All clear'}</span>
-          {attention && <span className="ada-todo-head-alert" title="An agent is waiting on you" />}
+          {attention && (
+            <span className="ada-dot ada-dot--attention ada-todo-head-alert" title="An agent is waiting on you" />
+          )}
         </>
       ) : (
         <>
@@ -325,10 +332,10 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
             placeholder="Add a task…  @workspace to tag"
             aria-label="Add a task. Enter adds, Shift+Enter adds a checklist."
           />
-          {tag ? <span className="ada-todo-add-tag">@{tag}</span> : <span className="ada-todo-add-hint">↵</span>}
+          {tag ? <span className="ada-todo-add-tag">@{tag}</span> : <Kbd>Enter</Kbd>}
         </label>
         <div className="ada-todo-filters">
-          <div className="ada-todo-tabs" role="tablist" aria-label="Show">
+          <div className="ada-seg ada-todo-tabs" role="tablist" aria-label="Show">
             {(
               [
                 ['open', 'Open', scoped.filter((item) => !item.done).length],
@@ -341,7 +348,7 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
                 type="button"
                 role="tab"
                 aria-selected={filter === key}
-                className={`ada-todo-tab${filter === key ? ' ada-todo-tab--on' : ''}`}
+                className={`ada-seg-item ada-todo-tab${filter === key ? ' ada-todo-tab--on' : ''}`}
                 onClick={() => setFilter(key)}
               >
                 {label} <span className="ada-todo-tab-count">{count}</span>
@@ -398,8 +405,8 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
 
       <div className="ada-todo-foot">
         <span>
-          <span className="ada-todo-mono">{items.length - openCount}</span> done ·{' '}
-          <span className="ada-todo-mono">{withAgents}</span> with agents
+          <span className="ada-todo-num">{items.length - openCount}</span> done ·{' '}
+          <span className="ada-todo-num">{withAgents}</span> with agents
         </span>
         <button type="button" className="ada-todo-link" onClick={clearDone} disabled={openCount === items.length}>
           Clear done

@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import { Monitor, Smartphone } from 'lucide-react'
 import { Button, TextInput, Toggle } from '../ui'
 import { useApp } from '../../store/app'
 import { useRemote } from '../../store/remote'
@@ -51,7 +52,7 @@ const STATE_LABEL: Record<RelayStatus['state'], string> = {
 }
 
 /**
- * Settings → Remote: the relay link a phone watches this machine through. The
+ * Settings, then Remote: the relay link a phone watches this machine through. The
  * pairing key is fetched only when the user asks to see it and is never kept
  * in a store, so it is on screen exactly as long as the section is.
  */
@@ -150,39 +151,41 @@ export default function Remote(): JSX.Element {
               {status.error}
             </div>
           )}
-          {!status.error && status.note && <div className="ada-set-probe">{status.note}</div>}
-          <SettingRow label="Relay address" description="Where the relay is served, e.g. https://ada.example.com">
-            <TextInput
-              value={url}
-              mono
-              size="sm"
-              placeholder="https://"
-              aria-label="Relay address"
-              style={{ width: 260 }}
-              onChange={setUrl}
-              onEnter={commitUrl}
-              onBlur={(event) => commitUrl(event.currentTarget.value)}
-            />
-          </SettingRow>
-          <SettingRow
-            label="This machine's name"
-            description={
-              profile?.test
-                ? 'How the phone labels it. Empty means the hostname with the profile name.'
-                : 'How the phone labels it. Empty means the hostname.'
-            }
-          >
-            <TextInput
-              value={name}
-              size="sm"
-              placeholder="hostname"
-              aria-label="Machine name"
-              style={{ width: 180 }}
-              onChange={setName}
-              onEnter={commitName}
-              onBlur={(event) => commitName(event.currentTarget.value)}
-            />
-          </SettingRow>
+          {!status.error && status.note && <div className="ada-set-card-hint">{status.note}</div>}
+          <div className="ada-set-rows">
+            <SettingRow label="Relay address" description="Where the relay is served, e.g. https://ada.example.com">
+              <TextInput
+                value={url}
+                mono
+                size="sm"
+                placeholder="https://"
+                aria-label="Relay address"
+                style={{ width: 260 }}
+                onChange={setUrl}
+                onEnter={commitUrl}
+                onBlur={(event) => commitUrl(event.currentTarget.value)}
+              />
+            </SettingRow>
+            <SettingRow
+              label="This machine's name"
+              description={
+                profile?.test
+                  ? 'How the phone labels it. Empty means the hostname with the profile name.'
+                  : 'How the phone labels it. Empty means the hostname.'
+              }
+            >
+              <TextInput
+                value={name}
+                size="sm"
+                placeholder="hostname"
+                aria-label="Machine name"
+                style={{ width: 180 }}
+                onChange={setName}
+                onEnter={commitName}
+                onBlur={(event) => commitName(event.currentTarget.value)}
+              />
+            </SettingRow>
+          </div>
         </div>
 
         <div className="ada-set-card">
@@ -200,6 +203,7 @@ export default function Remote(): JSX.Element {
             <div className="ada-set-list">
               {status.phones.map((phone) => (
                 <div key={phone.id} className="ada-set-item ada-set-item--active">
+                  <Smartphone size={16} color="var(--ada-text-dim)" style={{ flex: 'none' }} aria-hidden />
                   <div>
                     <div className="ada-set-item-name">{describeAgent(phone.userAgent)}</div>
                     <div className="ada-set-mono">
@@ -241,19 +245,23 @@ export default function Remote(): JSX.Element {
           </div>
           {machinesRefusal && <div className="ada-set-probe ada-set-warn">{machinesRefusal}</div>}
           {!machinesRefusal && profile?.test && remoteStatus.note && (
-            <div className="ada-set-probe">{remoteStatus.note}</div>
+            <div className="ada-set-card-hint">{remoteStatus.note}</div>
           )}
           {remoteStatus.machines.length > 0 && (
             <div className="ada-set-list">
               {remoteStatus.machines.map((machine) => (
-                <div key={machine.hostId} className="ada-set-item">
+                <div key={machine.hostId} className="ada-set-item ada-set-item--active">
+                  <Monitor size={16} color="var(--ada-text-dim)" style={{ flex: 'none' }} aria-hidden />
                   <div>
                     <div className="ada-set-item-name">{machine.label || machine.name || 'machine'}</div>
                     <div className="ada-set-mono">
-                      {machine.hostId.slice(0, 16)}… · {machine.online ? 'online' : 'offline'}
+                      {machine.hostId.slice(0, 16)}…
                       {machine.name && machine.label && machine.label !== machine.name ? ` (${machine.name})` : ''}
                     </div>
                   </div>
+                  {/* Online is not a status: a neutral filled dot, never the working accent. */}
+                  <span className={`ada-dot ada-dot--${machine.online ? 'idle' : 'exited'}`} />
+                  <span className="ada-set-item-meta">{machine.online ? 'Online' : 'Offline'}</span>
                   <span className="ada-set-card-spacer" />
                   <Button
                     size="sm"
@@ -268,7 +276,7 @@ export default function Remote(): JSX.Element {
             </div>
           )}
           <div className="ada-set-card-hint">
-            Add a machine with the + beside MACHINES in the Remote view. Holding a machine&apos;s key lets this desktop see and type into its panes. Keys are
+            Add a machine with the Add machine row at the top of the Remote view's sidebar. Holding a machine&apos;s key lets this desktop see and type into its panes. Keys are
             stored encrypted here; rotate a key on that machine to shut this desktop out.
             {remoteStatus.keysPersisted === false
               ? ' No OS keychain here, so a pairing is kept in memory: it lasts until relaunch.'
@@ -277,30 +285,32 @@ export default function Remote(): JSX.Element {
         </div>
 
         <div className="ada-set-card">
-          <SettingRow
-            label="Pairing key"
-            description={
-              status.keyPersisted
-                ? 'Typed once on the phone; it remembers it. Rotate if a device should lose access.'
-                : 'No OS keychain here, so the key is kept in memory: add this machine on the phone again after each relaunch.'
-            }
-          >
-            {key ? (
-              <>
-                <span className="ada-set-mono ada-set-key">{key}</span>
-                <Button size="sm" onClick={() => copy(key)}>
-                  Copy
+          <div className="ada-set-rows">
+            <SettingRow
+              label="Pairing key"
+              description={
+                status.keyPersisted
+                  ? 'Typed once on the phone; it remembers it. Rotate if a device should lose access.'
+                  : 'No OS keychain here, so the key is kept in memory: add this machine on the phone again after each relaunch.'
+              }
+            >
+              {key ? (
+                <>
+                  <span className="ada-set-mono ada-set-key">{key}</span>
+                  <Button size="sm" onClick={() => copy(key)}>
+                    Copy
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" onClick={() => void reveal()}>
+                  Show
                 </Button>
-              </>
-            ) : (
-              <Button size="sm" onClick={() => void reveal()}>
-                Show
+              )}
+              <Button size="sm" variant="ghost" onClick={() => void rotate()}>
+                Rotate
               </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => void rotate()}>
-              Rotate
-            </Button>
-          </SettingRow>
+            </SettingRow>
+          </div>
           {status.hostId && (
             <div className="ada-set-card-hint">
               The relay knows this machine as <span className="ada-set-mono">{status.hostId.slice(0, 16)}…</span>,

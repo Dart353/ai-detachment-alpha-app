@@ -2,24 +2,35 @@
 
 .ada-restore-path {
   font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font-size: 11.5px;
+  color: var(--ada-text-dim);
   white-space: nowrap;
   overflow: hidden;
 }
 
 .ada-restore-meta {
-  margin-top: 6px;
-  font-size: 11.5px;
+  margin-top: 4px;
+  font: var(--ada-type-meta);
   color: var(--ada-text-muted);
 }
 
-/* The archived layout, drawn as the same wireframe the layout picker uses. */
+/* The archived layout, drawn as the same wireframe the layout picker uses,
+   pressed into a well. The well is a pseudo-element 8px outside the 220×130
+   box so the zones' percentages still span the whole wireframe. */
 .ada-restore-wire {
   position: relative;
   width: 220px;
   height: 130px;
-  margin: 14px auto 0;
+  margin: 24px auto 8px;
+}
+
+.ada-restore-wire::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  background: var(--ada-plane-well);
+  border-radius: var(--ada-radius-card);
+  box-shadow: var(--ada-press-well);
 }
 
 .ada-restore-zone {
@@ -28,14 +39,14 @@
   align-items: center;
   justify-content: center;
   padding: 0 4px;
-  border: 1.5px solid var(--ada-text-muted);
-  border-radius: 3px;
+  background: var(--ada-wash-press);
+  border-radius: var(--ada-radius-inline);
   overflow: hidden;
 }
 
 .ada-restore-zone-name {
   max-width: 100%;
-  font-size: 10px;
+  font: var(--ada-type-meta);
   color: var(--ada-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -43,19 +54,19 @@
 }
 
 .ada-restore-panes {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .ada-restore-pane {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 0;
+  padding: 4px 0;
   min-width: 0;
 }
 
@@ -69,15 +80,14 @@
 
 /* Claude Code's own mark, not a lucide icon — the CLI's identity. */
 .ada-restore-claude {
+  display: flex;
   color: var(--ada-accent);
-  font-size: 12px;
-  line-height: 1;
 }
 
 .ada-restore-name {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font: var(--ada-type-small);
   color: var(--ada-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -87,7 +97,7 @@
 .ada-restore-kind {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 10.5px;
+  font: var(--ada-type-meta);
   color: var(--ada-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -96,6 +106,6 @@
 
 .ada-restore-note {
   margin-top: 12px;
-  font-size: 11.5px;
+  font: var(--ada-type-meta);
   color: var(--ada-text-muted);
 }
