@@ -41,7 +41,7 @@
   margin: 0;
   font: var(--ada-type-meta);
   line-height: 1.5;
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 
 .ada-saved-note {

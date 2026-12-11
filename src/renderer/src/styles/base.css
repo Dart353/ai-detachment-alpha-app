@@ -43,13 +43,9 @@ textarea {
   outline: none;
 }
 
-/* Thin themed scrollbars — the default light ones cut through the dark chrome.
-   A round thumb, no track. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ada-scroll-thumb) transparent;
-}
-
+/* Themed scrollbars — the default light ones cut through the dark chrome. An 8px
+   round thumb, no track. Webkit rules only: Chromium ignores them on any element
+   that sets scrollbar-width or scrollbar-color, so never set those here. */
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;

@@ -49,17 +49,3 @@
 .ada-pane-body .xterm {
   height: 100%;
 }
-
-/* The terminal's scrollbar: a round thumb, no track. */
-.ada-pane-body .xterm-viewport::-webkit-scrollbar {
-  width: 8px;
-}
-
-.ada-pane-body .xterm-viewport::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.ada-pane-body .xterm-viewport::-webkit-scrollbar-thumb {
-  background: var(--ada-scroll-thumb);
-  border-radius: var(--ada-radius-chip);
-}

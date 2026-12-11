@@ -17,6 +17,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { filterMouseReports } from '../../lib/mouseReports'
+import { appChord } from '../../lib/appShortcut'
 import { fontStack, rowLineHeight, termTheme } from '../../hooks/useTerminalPane'
 import { registerSelectionFn } from '../../store/runtime'
 import '@xterm/xterm/css/xterm.css'
@@ -40,8 +41,18 @@ export interface RemoteTerminalProps {
 /** The type never gets smaller or larger than this, whatever the tile. */
 const MIN_FONT = 6
 const MAX_FONT = 28
-/** Room kept between the grid and the tile's edge, per side. */
-const PAD = 6
+
+/**
+ * The room `box` gives the grid: its client size less its own padding, which
+ * remote.css sets (the well's 12px 16px), so the two never have to agree by hand.
+ */
+function roomInside(box: HTMLElement): { width: number; height: number } {
+  const style = getComputedStyle(box)
+  return {
+    width: box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    height: box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+  }
+}
 
 /**
  * Scale the font so the terminal's grid fills `box`. The rendered size of the
@@ -51,8 +62,7 @@ const PAD = 6
  */
 function fitFont(term: Terminal, host: HTMLElement, box: HTMLElement, fontFamily: string): void {
   const screen = host.querySelector<HTMLElement>('.xterm-screen')
-  const availW = box.clientWidth - PAD * 2
-  const availH = box.clientHeight - PAD * 2
+  const { width: availW, height: availH } = roomInside(box)
   if (!screen || screen.offsetWidth === 0 || screen.offsetHeight === 0 || availW <= 0 || availH <= 0) return
 
   const apply = (size: number): void => {
@@ -84,15 +94,14 @@ export function remoteSelectionKey(hostId: string, paneId: string): string {
 }
 
 /**
- * Chords the window-level shortcut listener owns — the same set TerminalPane
- * declines, so they reach the app instead of being sent to the remote.
+ * Chords the window-level shortcut listener owns, read by the same `appChord`
+ * as TerminalPane's, so they reach the app instead of being sent to the remote.
+ * All but Ctrl+N: Remote mode adds no local agent (addAgentToActiveWorkspace),
+ * so that key stays the remote shell's.
  */
 function isAppShortcut(event: KeyboardEvent): boolean {
-  if (!event.ctrlKey && !event.metaKey) return false
-  const key = event.key.toLowerCase()
-  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b' || key === 'n'
-  // Shift+[ and Shift+] arrive as { and } on most layouts, so both spellings count.
-  return key === 'm' || key === 'l' || key === '[' || key === ']' || key === '{' || key === '}'
+  const chord = appChord(event, window.api?.platform)
+  return chord !== null && chord.kind !== 'newAgent'
 }
 
 function isCopyChord(event: KeyboardEvent): boolean {

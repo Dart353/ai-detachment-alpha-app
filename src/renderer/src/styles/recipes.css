@@ -86,9 +86,11 @@
 
 /* Tab join: the selected row becomes a tab of the sheet beside it, joined by
    two 12px concave fillets. The parent must have 8px of right padding and must
-   not clip overflow; where the join cannot touch its sheet, use .ada-row-sel. */
+   not clip overflow; where the join cannot touch its sheet, use .ada-row-sel.
+   The tab stacks above its sheet so the sheet's shadow never lands on it. */
 .ada-row-tab {
   position: relative;
+  z-index: 1;
   background: var(--ada-tab-plane, var(--ada-plane-sheet));
   margin-right: calc(-1 * var(--ada-sheet-inset));
   border-radius: 10px 0 0 10px;

@@ -51,7 +51,7 @@
 .ada-artifacts-empty {
   margin-top: 24px;
   font: var(--ada-type-small);
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 
 .ada-artifacts-list {
@@ -132,5 +132,12 @@
 @keyframes ada-artifacts-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* The refresh button is disabled while loading, so a still icon still says so. */
+@media (prefers-reduced-motion: reduce) {
+  .ada-artifacts-spin {
+    animation: none;
   }
 }

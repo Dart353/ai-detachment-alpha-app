@@ -13,6 +13,7 @@ import {
   Copy,
   Folder,
   FolderOpen,
+  GitBranch,
   Pencil,
   Plus,
   RotateCcw,
@@ -51,6 +52,9 @@ const ICON = 13
 
 /** Icon size for the New agent row's plus and the workspace folder. */
 const ROW_ICON = 14
+
+/** Icon size for the footer's branch, as in the spec's context row. */
+const GIT_ICON = 12
 
 /** Characters the footer path is allowed before it is middle-ellipsized. */
 const PATH_MAX_CHARS = 34
@@ -680,11 +684,11 @@ function SidebarFooter(): JSX.Element {
       )}
       {git?.branch && (
         <div className="ada-sb-git">
-          <span
-            className={`ada-sb-git-dot${git.dirty ? ' ada-sb-git-dot--dirty' : ''}`}
-            aria-hidden="true"
-          />
-          {git.branch} · {git.dirty ? 'dirty' : 'clean'}
+          <GitBranch size={GIT_ICON} className="ada-sb-git-icon" aria-hidden="true" />
+          <span className="ada-sb-branch" title={git.branch}>
+            {git.branch}
+          </span>
+          <span className="ada-sb-git-state">· {git.dirty ? 'dirty' : 'clean'}</span>
         </div>
       )}
     </div>

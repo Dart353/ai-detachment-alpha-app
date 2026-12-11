@@ -131,11 +131,11 @@
   color: var(--ada-text-secondary);
 }
 
-/* A chosen zone: a firmer wash ringed on the inside, so the keyboard focus
-   outline still draws on its own. */
+/* A chosen zone, shown by tone only: a firmer wash with top light and primary
+   text. The focus ring stays free for keyboard focus. */
 .ada-addws-zone.is-filled {
   background: var(--ada-wash-press);
-  box-shadow: inset 0 0 0 1px var(--ada-focus-ring);
+  box-shadow: var(--ada-light-top);
   color: var(--ada-text-primary);
 }
 

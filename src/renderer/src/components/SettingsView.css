@@ -58,6 +58,12 @@
   background: var(--ada-wash);
 }
 
+/* Rows draw the focus ring inside, so the tab's ring never crosses the sheet. */
+.ada-settings-back:focus-visible,
+.ada-settings-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
 .ada-settings-icon {
   flex: none;
   color: var(--ada-text-dim);
@@ -73,12 +79,15 @@
   color: var(--ada-text-strong);
 }
 
+/* The scrollbar's room is kept on both sides whether or not a page scrolls, so
+   the column stays centred and never shifts between pages. */
 .ada-settings-content {
   position: relative;
   flex: 1;
   min-width: 0;
   margin: 0 var(--ada-sheet-inset) var(--ada-sheet-inset) 0;
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
 }
 
 .ada-settings-col {

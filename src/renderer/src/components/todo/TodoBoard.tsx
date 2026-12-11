@@ -175,7 +175,11 @@ export function TodoBoard({ mode }: { mode: TodoBoardMode }): JSX.Element {
     const store = useTodos.getState()
     const tagItems: MenuItem[] = workspaceNames.map((name) => ({
       label: name,
-      icon: item.workspace?.toLowerCase() === name.toLowerCase() ? <Check size={14} /> : undefined,
+      // labelled, so a screen reader still hears which workspace is the tag
+      icon:
+        item.workspace?.toLowerCase() === name.toLowerCase() ? (
+          <Check size={14} role="img" aria-label="Current" />
+        ) : undefined,
       onClick: () => store.setWorkspace(id, name)
     }))
     if (item.workspace) {

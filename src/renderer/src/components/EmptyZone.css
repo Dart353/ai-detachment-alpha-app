@@ -20,16 +20,21 @@
   transition: background 120ms;
 }
 
+/* A zone fills its slot, so its keyboard ring sits inside the well, as rows'
+   do; outside, the grid's clip would cut it on the top and left edges. */
+.ada-empty-zone:focus-visible {
+  outline-offset: -2px;
+}
+
 .ada-empty-zone:hover {
   background: var(--ada-plane-rest);
 }
 
-/* While the quick-spawn menu is open the well lifts to rest tone and wears the
-   focus ring, so it is obvious which zone the menu is about to spawn into. */
+/* While the quick-spawn menu is open the well rises to a resting pane's tone and
+   top light, so it is obvious which zone the menu is about to spawn into. */
 .ada-empty-zone.is-menu-open {
   background: var(--ada-plane-rest);
-  outline: 2px solid var(--ada-focus-ring);
-  outline-offset: -2px;
+  box-shadow: var(--ada-light-top);
 }
 
 .ada-empty-zone-plus {

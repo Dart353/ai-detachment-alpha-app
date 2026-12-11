@@ -30,6 +30,13 @@
   outline: none;
 }
 
+/* The list takes focus only to hear the arrow keys; the active row's wash is
+   the keyboard mark. Specific enough to beat the base :focus-visible ring,
+   which loads after this sheet. */
+.ada-menu-list:focus-visible {
+  outline: none;
+}
+
 .ada-menu-item {
   display: flex;
   align-items: center;

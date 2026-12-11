@@ -526,7 +526,7 @@ export default function Grid({ workspaceId, active }: GridProps): JSX.Element | 
       <Modal
         open={!!renaming}
         title="Rename pane"
-        width={380}
+        width={440}
         onClose={() => setRenaming(null)}
         footer={
           <>
@@ -559,7 +559,7 @@ export default function Grid({ workspaceId, active }: GridProps): JSX.Element | 
       <Modal
         open={!!newAgent}
         title="New agent"
-        width={380}
+        width={440}
         onClose={() => setNewAgent(null)}
         footer={
           <>

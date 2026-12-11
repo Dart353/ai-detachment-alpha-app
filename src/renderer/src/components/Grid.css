@@ -8,11 +8,16 @@
    the sidebar and keep 8px from the right and bottom edges. Absolutely positioned
    children resolve their percentages against this box, which is also what the
    divider drag measures pixels against. */
+/* The clip is the grid area itself, so the 4px the canvas reaches past its top
+   and left edges neither paints nor takes the pointer (the explorer's resize
+   handle and the window controls sit there), while the focused pane's shadow
+   still fills the 8px right and bottom margins. Remote's canvas shares this. */
 /* No background of its own: the base plane shows between the panes, exactly as
    the mockup's gutters do. */
 .ada-grid {
   position: absolute;
   inset: -4px 4px 4px -4px;
+  clip-path: inset(4px -4px -4px 4px);
 }
 
 .ada-grid-slot {

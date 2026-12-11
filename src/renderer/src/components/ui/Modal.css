@@ -30,6 +30,12 @@
   animation: ada-float-in 160ms ease-out;
 }
 
+/* The card takes focus only to hold it inside the dialog: no ring. base.css
+   loads after this file, so the plain rule above loses to its :focus-visible. */
+.ada-modal:focus-visible {
+  outline: none;
+}
+
 /* Clear of the close button in the top-right corner. */
 .ada-modal-title {
   margin: 0 0 16px;

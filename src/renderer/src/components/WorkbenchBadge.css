@@ -1,17 +1,46 @@
-/* The workbench's "needs you" chip, in the warn tone a pane asking for input
-   wears. It sits beside a workspace's name in the sidebar and the tabs. */
+/* The workbench's "needs you" mark: a warn dot and warn text, no fill, beside a
+   workspace's name in the sidebar and the tabs. The dot stays still: the
+   waiting pane's own row dot carries the pulse.
+
+   The count and the words wrap onto a second line that is clipped away, so
+   when the row leaves too little room the words drop out whole and the count
+   stays. The words break anywhere so they never hold the mark wider than the
+   count. */
 
 .ada-wb-badge {
   flex: none;
   display: inline-flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--ada-radius-chip);
-  background: rgba(var(--ada-warn-rgb), 0.16);
+  justify-content: flex-end;
+  column-gap: 4px;
+  min-width: min-content;
+  height: 16px;
+  overflow: hidden;
+  font: var(--ada-type-meta);
+  line-height: 16px;
   color: var(--ada-warn);
-  font-size: 11.5px;
-  font-weight: 600;
+}
+
+.ada-wb-badge-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* The status dot's size and the needs-you tone. */
+.ada-wb-badge-count::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ada-warn);
+}
+
+.ada-wb-badge-words {
+  overflow-wrap: anywhere;
 }

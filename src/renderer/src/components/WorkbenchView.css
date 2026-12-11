@@ -11,11 +11,14 @@
   height: 100%;
 }
 
+/* The viewer body has no padding of its own, so the frame keeps its rows,
+   wells and footer off the edges of the deep well. */
 .ada-wb-frame {
   display: flex;
   gap: 16px;
   height: 100%;
   min-height: 0;
+  padding: 8px;
   color: var(--ada-text-secondary);
   font-family: var(--ada-font-ui);
   font-size: 13px;
@@ -49,7 +52,7 @@
 
 .ada-wb-quiet {
   margin: 0;
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
   font-size: 12px;
 }
 
@@ -128,7 +131,7 @@
   outline: none;
 }
 .ada-wb-filter input::placeholder {
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 
 .ada-wb-rail-list {
@@ -268,22 +271,22 @@
   color: var(--ada-text-primary);
 }
 
-/* The question: the one card in the warn tone, because it is "needs you". */
+/* The question: the one lifted card, because it is "needs you". It is a tile
+   like the approval card; warn stays on its heading. */
 .ada-wb button.ada-wb-ask {
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 100%;
   margin: 0 0 20px;
-  padding: 12px 16px;
+  padding: 14px 16px 12px;
   border-radius: var(--ada-radius-card);
-  background: rgba(var(--ada-warn-rgb), 0.08);
-  box-shadow: var(--ada-light-top);
+  background-color: var(--ada-plane-tile);
+  box-shadow: var(--ada-lift-tile);
   transition: background 120ms;
 }
-.ada-wb button.ada-wb-ask:hover,
-.ada-wb button.ada-wb-ask.is-target {
-  background-color: rgba(var(--ada-warn-rgb), 0.12);
+.ada-wb button.ada-wb-ask:hover {
+  background-image: linear-gradient(var(--ada-wash-hover), var(--ada-wash-hover));
 }
 .ada-wb-ask-head {
   color: var(--ada-warn);
@@ -549,6 +552,10 @@
   flex: none;
   padding: 12px 0 0;
 }
+/* In the field's place, so its words start where the field's text does. */
+.ada-wb-composer > .ada-wb-quiet {
+  padding: 0 12px;
+}
 /* The comment's aim: a neutral chip. */
 .ada-wb-target {
   display: inline-flex;
@@ -598,7 +605,7 @@
   field-sizing: content;
 }
 .ada-wb-composer textarea::placeholder {
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 .ada-wb button.ada-wb-send {
   flex: none;
@@ -645,6 +652,10 @@
   .ada-wb-rail {
     width: auto;
     max-height: 34%;
+  }
+  /* the rail now runs under the pane's source toggle in the corner */
+  .ada-wb-rail-head {
+    padding-right: 36px;
   }
   .ada-wb-main {
     min-height: 0;

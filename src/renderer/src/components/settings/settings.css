@@ -359,6 +359,7 @@
 
 .ada-set-field-label {
   font: var(--ada-type-small);
+  font-weight: 600;
   color: var(--ada-text-secondary);
 }
 
@@ -486,10 +487,12 @@
 
 /* === skills ================================================================= */
 
+/* The search sits where other pages start their sections, 24px under the copy. */
 .ada-skills-bar {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 24px;
   margin-bottom: 16px;
 }
 

@@ -16,7 +16,6 @@ export interface AccountMintProps {
 /** How tall the embedded sign-in terminal is, in rows. */
 const MINT_ROWS = 16
 
-/** Sits the paste toggle's chevron on the line of its text. */
 interface MintTerminalProps {
   mint: PendingMint
   fontSize: number

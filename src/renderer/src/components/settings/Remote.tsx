@@ -259,7 +259,8 @@ export default function Remote(): JSX.Element {
                       {machine.name && machine.label && machine.label !== machine.name ? ` (${machine.name})` : ''}
                     </div>
                   </div>
-                  <span className={`ada-dot ada-dot--${machine.online ? 'working' : 'exited'}`} />
+                  {/* Online is not a status: a neutral filled dot, never the working accent. */}
+                  <span className={`ada-dot ada-dot--${machine.online ? 'idle' : 'exited'}`} />
                   <span className="ada-set-item-meta">{machine.online ? 'Online' : 'Offline'}</span>
                   <span className="ada-set-card-spacer" />
                   <Button
@@ -275,7 +276,7 @@ export default function Remote(): JSX.Element {
             </div>
           )}
           <div className="ada-set-card-hint">
-            Add a machine with the add button beside Machines in the Remote view. Holding a machine&apos;s key lets this desktop see and type into its panes. Keys are
+            Add a machine with the Add machine row at the top of the Remote view's sidebar. Holding a machine&apos;s key lets this desktop see and type into its panes. Keys are
             stored encrypted here; rotate a key on that machine to shut this desktop out.
             {remoteStatus.keysPersisted === false
               ? ' No OS keychain here, so a pairing is kept in memory: it lasts until relaunch.'

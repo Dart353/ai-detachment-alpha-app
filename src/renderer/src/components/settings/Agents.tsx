@@ -4,6 +4,7 @@ import { Button, Select, TextInput, Toggle, type SelectOption } from '../ui'
 import { useApp } from '../../store/app'
 import { useRuntime } from '../../store/runtime'
 import { SettingRow, Stepper } from './SettingRow'
+import { noteSaved } from './SavedNote'
 import { refreshProfile, useProfile } from '../../hooks/useProfile'
 import type { CliProbe, ProfileInfo, Settings } from '../../../../shared/types'
 import './settings.css'
@@ -260,7 +261,9 @@ function TestProfileCard({ profile }: { profile: ProfileInfo }): JSX.Element {
   const setRealSetup = async (checked: boolean): Promise<void> => {
     const result = await window.api?.setUseRealSetup(checked)
     if (result && !result.ok) pushToast(`"Use my real setup" not saved: ${result.error}`, { kind: 'error' })
-    if (result?.ok) await refreshProfile()
+    if (!result?.ok) return
+    noteSaved()
+    await refreshProfile()
   }
 
   return (

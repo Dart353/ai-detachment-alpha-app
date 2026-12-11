@@ -124,7 +124,7 @@ export default function Accounts(): JSX.Element {
                   </div>
                   <span className="ada-set-card-spacer" />
                   <span className="ada-set-item-meta">
-                    {panes > 0 ? `used by ${panes} ${panes === 1 ? 'pane' : 'panes'}` : 'idle'}
+                    {panes > 0 ? `Used by ${panes} ${panes === 1 ? 'pane' : 'panes'}` : 'Idle'}
                   </span>
                   {removable &&
                     (confirmRemove === account.id ? (

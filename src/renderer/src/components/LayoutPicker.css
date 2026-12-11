@@ -64,14 +64,13 @@
   color: var(--ada-text-tertiary);
 }
 
-/* The layout the workspace is actually in: tile tone with the focus ring drawn
-   inside its edge. */
+/* The layout the workspace is actually in, shown by tone only, like a selected
+   segment: the firmest wash, lifted, with a strong label. The focus ring stays
+   free for keyboard focus. */
 .ada-layout-tile.is-selected,
 .ada-layout-tile.is-selected:hover:not(:disabled) {
-  background: var(--ada-plane-tile);
-  box-shadow: var(--ada-light-top);
-  outline: 2px solid var(--ada-focus-ring);
-  outline-offset: -2px;
+  background: var(--ada-wash-press);
+  box-shadow: var(--ada-lift-tile);
 }
 
 /* Its main region filled brighter: two press washes stacked. */

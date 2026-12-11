@@ -37,6 +37,7 @@ import { BLOCKING_PROMPT_MARKERS } from '../lib/status'
 import { bracketedPaste, draftDecision } from '../lib/draftGate'
 import { agentPagePathOf } from '../lib/workbench'
 import { buildLaunchCommand, paneShellFor } from '../lib/launch'
+import { appChord } from '../lib/appShortcut'
 import { shellQuote } from '../../../shared/shellQuote'
 import { useTerminalPane } from '../hooks/useTerminalPane'
 import { PaneHeader, type MenuAnchor } from './PaneHeader'
@@ -138,16 +139,12 @@ function isAbsolutePath(value: string): boolean {
 }
 
 /**
- * Chords the window-level shortcut listener owns. xterm would otherwise encode
- * them and send them down the wire, so the handler declines them (returns false)
- * and lets the keystroke reach the app.
+ * Chords the window-level shortcut listener owns, read by the same `appChord`
+ * it uses. xterm would otherwise encode them and send them down the wire, so the
+ * handler declines them (returns false) and lets the keystroke reach the app.
  */
 function isAppShortcut(event: KeyboardEvent): boolean {
-  if (!event.ctrlKey && !event.metaKey) return false
-  const key = event.key.toLowerCase()
-  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b' || key === 'n'
-  // Shift+[ and Shift+] arrive as { and } on most layouts, so both spellings count.
-  return key === 'm' || key === 'l' || key === 't' || key === '[' || key === ']' || key === '{' || key === '}'
+  return appChord(event, window.api?.platform) !== null
 }
 
 export function TerminalPane({

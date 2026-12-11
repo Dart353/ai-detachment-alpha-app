@@ -10,6 +10,8 @@
   height: var(--ada-size-pane-header);
   padding: 0 8px 0 14px;
   background: transparent;
+  /* narrow headers drop the status word and context ("narrow panes" below) */
+  container-type: inline-size;
   /* the bar is a drag handle and a double-click target; selecting its text is not
      a gesture anyone wants */
   user-select: none;
@@ -17,8 +19,12 @@
 
 /* === identity ============================================================== */
 
+/* The name wins the width: context gives way first, then the status word, and
+   only then the name. Each keeps a few characters (all of itself when shorter),
+   so nothing shrinks to a sliver; narrow headers drop status and context. */
 .ada-pane-name {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: calc-size(max-content, min(size, 4em));
   font-size: 13px;
   font-weight: 600;
   color: var(--ada-text-secondary);
@@ -40,10 +46,13 @@
 
 /* Only a pane that needs the operator speaks up; every other state is quiet. */
 .ada-pane-status {
-  flex: none;
+  flex: 0 10 auto;
+  min-width: calc-size(max-content, min(size, 3em));
   font-size: 12px;
   color: var(--ada-text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ada-pane-status-attention {
@@ -56,11 +65,14 @@
 .ada-pane-kind,
 .ada-pane-account,
 .ada-pane-share {
-  flex: none;
+  flex: 0 100 auto;
+  min-width: calc-size(max-content, min(size, 3em));
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--ada-text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ada-pane-spacer {
@@ -105,6 +117,24 @@
 .ada-pane-action:hover {
   background: var(--ada-wash);
   color: var(--ada-text-secondary);
+}
+
+/* === narrow panes ========================================================== */
+
+/* Below these content widths the extras would leave the name a few letters:
+   context goes first, then the status word (the dot still shows the status). */
+@container (max-width: 300px) {
+  .ada-pane-kind,
+  .ada-pane-account,
+  .ada-pane-share {
+    display: none;
+  }
+}
+
+@container (max-width: 220px) {
+  .ada-pane-status {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

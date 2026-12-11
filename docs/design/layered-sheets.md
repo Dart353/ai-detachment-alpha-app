@@ -374,11 +374,13 @@ All buttons: 32px tall (40 on phone), radius 9, padding 0 14, 12.5/600, icon 14,
 - xterm uses JetBrains Mono 12.5/1.45 and keeps today's ANSI theme.
 - The composer is hidden, because the terminal takes input.
 - Scrollbar thumb: 8px, `rgba(255,255,255,.12)`, round, no track.
+- *ADA note:* the font size stays the Settings choice and rows stay at `ROW_RATIO` 1.6 (`src/renderer/src/lib/termLineHeight.ts`), not 1.45, so a pane fits the same rows and tells its PTY the same size as before. The caret and the selection are neutral greys, never the accent.
 
 ### Grid view
 - Panes are sheets (radius 14) on the base plane with 8px gutters.
 - **Focused pane:** plane-sheet with lift-sheet. **Other panes:** plane-rest with light-top only. No accent pane border.
 - **Pane header** (40px, inside the sheet): dot, name in 13/600 strong, context in 12 muted, a small Chat | Terminal toggle (22px segments), and ⋯.
+- *ADA note:* the header also carries a 12 status word after the name, muted (warn when the pane needs you). When a pane is narrow the name wins: context gives way first, then the status word, each truncating and then dropping out, and the name always keeps a few characters.
 
 ### Settings pages
 - The settings nav sits on the base plane. Items are 32px, radius 9, with an icon 14 and a 13 label. The selected item uses the same tab-and-fillets join as the sidebar.
@@ -453,3 +455,15 @@ All buttons: 32px tall (40 on phone), radius 9, padding 0 14, 12.5/600, icon 14,
 - The app shell: sheet inset
 
 No layout rewrite is needed beyond the sheet inset and the sidebar's background removal.
+
+## 9. ADA notes: choices made when building it
+
+The spec above is the design. These are the choices made while applying it to today's app, where it left a choice open or the app needed a rule it did not state.
+
+- **Focus and selection.** The focus-ring colour is for keyboard focus only. Selection is tone: selected choice tiles (layout presets, Add workspace) are wash-press with lift-tile and a strong label, like a selected segment. Short-lived drag and drop feedback (reorder bars, zone editor previews and guides) may use the warm tone. Row-like controls draw their ring inside the edge (offset -2). The pane-colour swatch's "on" ring is a box-shadow, so focus rules cannot clear it.
+- **Keyboard.** App chords use the platform modifier only, Cmd on a Mac and Ctrl elsewhere, never with Alt. One reader, `lib/appShortcut.ts`, feeds the global handler and each terminal's own check, so Ctrl+N on a Mac and Ctrl+Alt+N anywhere reach the shell. Holding Ctrl+N adds one agent. In Remote mode the remote terminal does not claim Ctrl+N, so it reaches the remote shell.
+- **Sidebar.** Two-line agent rows are 46px, one-line rows 32px. The footer's git line is a git-branch icon 12 dim, the branch in mono 11.5 tertiary, then "· dirty" or "· clean" in 12 muted: neutral either way. The workbench "needs you" mark on workspace lines and tabs is a static 7px warn dot with warn 11.5 text, no capsule; the workspace name keeps priority and the words drop out first.
+- **Remote.** No "Machines" eyebrow: adding a machine is a full-width "Add machine" top row in the New agent row's shape. Offline machines show collapsed by default (a view default, not a stored fold); expanded, their stale subtree is drawn at 55% and its needs-you dot does not pulse. Remote rows use the same row text as local ones. A remote terminal body is the same deep well as a local one.
+- **Settings.** The selected nav tab stacks above its sheet, so the sheet's shadow never lands on the tab or its fillets. The content sheet keeps a stable scrollbar gutter, so the column does not shift between pages. "Saved" shows only after a real value change, compared by value; destructive list actions report their own result. A machine's online mark is a neutral filled dot and offline a hollow ring: online is not an agent status.
+- **Surfaces.** Toasts sit under the dialog scrim, so a dialog dims the whole window. Text inputs have spellcheck off by default (names, paths and commands); prose fields opt in. The frameless window's edge is the one hairline kept outside tables, diffs and terminal splits; the grid divider counts as a terminal split.
+- **Code in rendered markdown.** Highlighting uses the greys (comments muted, strings secondary, numbers and meta tertiary, titles strong), with accent-text kept for keywords and links. Warn and done green are never syntax colours.

@@ -3,6 +3,7 @@ import { Button, Toggle } from '../ui'
 import { useApp } from '../../store/app'
 import type { LoginItemStatus, WorkbenchRulesState, WorkbenchSetupState } from '../../../../shared/types'
 import { SettingRow } from './SettingRow'
+import { noteSaved } from './SavedNote'
 import './settings.css'
 
 const MINUTE_MS = 60_000
@@ -189,7 +190,11 @@ function OpenAtLogin(): JSX.Element {
     setBusy(true)
     void window.api
       ?.setLoginItem(enabled)
-      .then(setStatus)
+      .then((next) => {
+        setStatus(next)
+        // The OS may refuse the change; "Saved" only when it took.
+        if (next.enabled === enabled) noteSaved()
+      })
       .finally(() => setBusy(false))
   }
 

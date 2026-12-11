@@ -69,10 +69,11 @@
   color: var(--ada-text-secondary);
 }
 
+/* An info line, not a passed check: the icon takes the note's own tone. */
 .ada-wbs-ok {
   flex: none;
   margin-top: 2px;
-  color: var(--ada-done);
+  color: var(--ada-text-tertiary);
 }
 
 .ada-wbs-row {

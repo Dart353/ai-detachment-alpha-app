@@ -65,7 +65,8 @@
   opacity: 0.5;
 }
 
-/* The insertion bar a reorder drag lands on: a 2px edge drawn inside the tab. */
+/* The insertion bar a reorder drag lands on: a 2px edge drawn inside the tab.
+   Warm, as short-lived drag feedback. */
 .ada-ws-tab--drop-before {
   box-shadow: inset 2px 0 0 var(--ada-focus-ring);
 }

@@ -10,8 +10,9 @@
   color: var(--ada-text-primary);
 }
 
-/* The frameless window draws its own edge: hairline border, 10px radius. This
-   is the window edge, the one line the Layered sheets look keeps. */
+/* The frameless window draws its own edge: hairline border, 10px radius. A
+   deliberate exception to --ada-line-* being for tables, diffs and terminal
+   splits (see tokens.css). */
 .ada-app--framed {
   border: 1px solid var(--ada-line-09);
   border-radius: 10px;

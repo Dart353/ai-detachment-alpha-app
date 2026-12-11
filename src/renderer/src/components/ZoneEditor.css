@@ -50,7 +50,9 @@
 
 /* === canvas ================================================================ */
 
-/* The canvas is the sheet (the .ada-sheet recipe), inset 8px from the base. */
+/* The canvas is the sheet (the .ada-sheet recipe), inset 8px from the base. Its
+   radius matches the zones', which sit flush in its corners, so the clip never
+   cuts a corner handle. */
 .ada-zone-body {
   flex: 1;
   min-height: 0;
@@ -63,7 +65,7 @@
   min-width: 0;
   margin: 8px;
   background-color: var(--ada-plane-sheet);
-  border-radius: var(--ada-radius-sheet);
+  border-radius: var(--ada-radius-pane);
   box-shadow: var(--ada-lift-sheet);
   overflow: hidden;
   touch-action: none;
@@ -74,8 +76,9 @@
   cursor: grabbing;
 }
 
-/* An existing zone: a wash with a focus-ring outline over the substrate, with
-   its occupant named on a chip in the middle. */
+/* An existing zone: a wash over the substrate with its occupant named on a chip
+   in the middle. Zones touch, so each keeps a neutral 1px edge; the warm tone
+   is only for the gesture previews below. */
 .ada-zone {
   position: absolute;
   display: flex;
@@ -83,17 +86,19 @@
   justify-content: center;
   border-radius: var(--ada-radius-pane);
   background: var(--ada-wash);
-  outline: 2px solid var(--ada-focus-ring);
-  outline-offset: -2px;
+  outline: 1px solid var(--ada-wash-press);
+  outline-offset: -1px;
 }
 
 .ada-zone--selected {
   background: var(--ada-wash-hover);
 }
 
-/* The zones a Shift-click could merge with the current selection. */
+/* The zones a Shift-click could merge with the current selection: a neutral
+   dashed edge in the corner brackets' tone. */
 .ada-zone--mergeable {
-  outline-style: dashed;
+  outline: 2px dashed var(--ada-text-muted);
+  outline-offset: -2px;
 }
 
 /* While a gesture runs, everything it is not acting on steps back. */
@@ -265,6 +270,8 @@
 }
 
 /* === gesture previews ====================================================== */
+
+/* These live only while a drag runs, so they may wear the warm focus-ring tone. */
 
 /* A substrate cell the draw currently owns. */
 .ada-zone-cell {

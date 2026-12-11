@@ -33,7 +33,8 @@
   --ada-text-disabled: #59595f;
 
   /* Hairlines — white at a handful of fixed alphas: tables, diff views and
-     terminal splits only */
+     terminal splits (the grid divider) only, plus one deliberate exception,
+     the frameless window's edge (App.css) */
   --ada-line-05: rgba(255, 255, 255, 0.05);
   --ada-line-06: rgba(255, 255, 255, 0.06);
   --ada-line-08: rgba(255, 255, 255, 0.08);
