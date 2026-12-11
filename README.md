@@ -299,6 +299,8 @@ until there is a signing identity to add as a repository secret.
 
 ## Design
 
-`docs/design/README.md` and `docs/design/mockups.html` are the authoritative
-spec: colours, sizes and copy come from there, and the tokens are mirrored in
-`src/renderer/src/styles/tokens.css`.
+`docs/design/layered-sheets.md` is the authoritative spec for the look:
+colours, type, shape and the reusable recipes come from there, and the tokens
+are mirrored in `src/renderer/src/styles/tokens.css`.
+`docs/design/README.md` and `docs/design/mockups.html` still describe the
+screens, interactions and copy.

@@ -1,25 +1,25 @@
-/* The layout picker's contents (design 1b). The surface itself is Popover's. */
+/* The layout picker's contents (design 1b). The surface itself is Popover's.
+   The tiles are also Add workspace's starting-layout presets, on a sheet: a
+   wash fill reads on both the popover's tile tone and the sheet. */
 
 .ada-layouts {
   padding: 16px;
 }
 
 .ada-layout-section {
-  margin-bottom: 10px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  margin-bottom: 8px;
+  font: 600 11.5px/1.4 var(--ada-font-ui);
   color: var(--ada-text-muted);
 }
 
 .ada-layout-section--next {
-  margin: 16px 0 10px;
+  margin: 16px 0 8px;
 }
 
 .ada-layout-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .ada-layout-tile {
@@ -27,16 +27,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 6px;
-  background: transparent;
-  border: 1px solid var(--ada-line-09);
-  border-radius: var(--ada-radius-pane);
+  gap: 8px;
+  padding: 12px 8px;
+  background: var(--ada-wash);
+  border: none;
+  border-radius: var(--ada-radius-button);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-layout-tile:hover:not(:disabled) {
-  border-color: var(--ada-line-16);
+  background: var(--ada-wash-hover);
 }
 
 .ada-layout-tile:disabled {
@@ -54,64 +55,55 @@
 
 .ada-layout-cell {
   position: absolute;
-  border: 1.5px solid var(--ada-text-muted);
-  border-radius: 3px;
+  background: var(--ada-wash-press);
+  border-radius: var(--ada-radius-inline);
 }
 
 .ada-layout-label {
-  font-size: 10.5px;
+  font: var(--ada-type-meta);
   color: var(--ada-text-tertiary);
 }
 
-/* The layout the workspace is actually in. */
-.ada-layout-tile.is-selected {
-  border-color: rgba(var(--ada-accent-rgb), 0.6);
-  background: rgba(var(--ada-accent-rgb), 0.06);
+/* The layout the workspace is actually in: tile tone with the focus ring drawn
+   inside its edge. */
+.ada-layout-tile.is-selected,
+.ada-layout-tile.is-selected:hover:not(:disabled) {
+  background: var(--ada-plane-tile);
+  box-shadow: var(--ada-light-top);
+  outline: 2px solid var(--ada-focus-ring);
+  outline-offset: -2px;
 }
 
-.ada-layout-tile.is-selected .ada-layout-cell {
-  border-color: var(--ada-text-primary);
-}
-
+/* Its main region filled brighter: two press washes stacked. */
 .ada-layout-tile.is-selected .ada-layout-cell--main {
-  background: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(var(--ada-wash-press), var(--ada-wash-press)), var(--ada-wash-press);
 }
 
 .ada-layout-tile.is-selected .ada-layout-label {
-  color: var(--ada-accent-text);
+  color: var(--ada-text-strong);
 }
 
 .ada-layout-check {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: 6px;
+  right: 6px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--ada-accent);
-  color: #1a1a1a;
-  font-size: 9px;
-  font-weight: 700;
+  color: var(--ada-text-secondary);
 }
 
 .ada-layout-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ada-line-08);
+  margin-top: 16px;
 }
 
 .ada-layout-custom,
 .ada-layout-edit {
   padding: 0;
   background: transparent;
-  border: 0;
-  font-size: 11px;
+  border: none;
+  font: var(--ada-type-small);
   cursor: pointer;
 }
 
@@ -120,7 +112,7 @@
 }
 
 .ada-layout-edit {
-  color: var(--ada-accent);
+  color: var(--ada-text-secondary);
 }
 
 .ada-layout-custom:disabled,

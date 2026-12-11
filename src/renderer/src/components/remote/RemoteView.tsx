@@ -31,7 +31,8 @@ export default function RemoteView(): JSX.Element {
         {note && <div className="ada-remote-note">{note}</div>}
         {found && !found.machine.online && (
           <div className="ada-remote-banner">
-            {machineName(found.machine)} is offline — showing its last picture
+            <span className="ada-remote-banner-lead">{machineName(found.machine)} is offline</span>
+            {' — showing its last picture'}
           </div>
         )}
         {found ? (

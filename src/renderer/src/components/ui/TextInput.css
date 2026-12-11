@@ -1,39 +1,46 @@
-/* The house text field: a faint well rather than a raised box, so it sits inside
-   popovers and toolbars without competing with them. */
+/* The house text field: a well pressed into the surface it sits on, so it reads
+   as a place to type rather than a raised box. No border; focus is the global
+   ring in base.css. */
 
 .ada-input {
   width: 100%;
-  padding: 6px 9px;
-  /* no token: the .04 wash used for inset wells (also the first RECENT row in 1e) */
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--ada-line-12);
+  height: 34px;
+  padding: 0 12px;
+  background: var(--ada-plane-well);
+  border: none;
   border-radius: var(--ada-radius-button);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-primary);
   font-family: var(--ada-font-ui);
-  font-size: 12px;
-  outline: none;
+  font-size: 13px;
   /* the app disables selection globally; a field is exactly where it belongs */
   user-select: text;
 }
 
-.ada-input::placeholder {
-  color: var(--ada-text-faint);
+.ada-input:hover:not(:disabled) {
+  box-shadow: var(--ada-press-well), inset 0 0 0 1px var(--ada-wash-hover);
 }
 
-.ada-input:focus {
-  border-color: var(--ada-accent-pane-border);
+.ada-input::placeholder {
+  color: var(--ada-text-muted);
 }
 
 .ada-input:disabled {
-  color: var(--ada-text-disabled);
+  opacity: 0.5;
+}
+
+/* The class is also worn by a multi-line prompt box: it grows with its rows and
+   keeps the same side padding, with room above the first line. */
+textarea.ada-input {
+  height: auto;
+  padding: 8px 12px;
 }
 
 .ada-input-mono {
   font-family: var(--ada-font-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .ada-input-sm {
-  padding: 4px 7px;
-  font-size: 11.5px;
+  height: 28px;
 }

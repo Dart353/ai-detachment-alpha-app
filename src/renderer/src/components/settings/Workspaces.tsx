@@ -18,7 +18,7 @@ function ago(at: number, now: number): string {
   return `${Math.floor(age / DAY_MS)}d ago`
 }
 
-/** `/home/me/dev/api` → `~/dev/api`, so the path reads as a place. */
+/** `/home/me/dev/api` becomes `~/dev/api`, so the path reads as a place. */
 function shorten(path: string, home: string): string {
   if (!home || !path.startsWith(home)) return path
   const rest = path.slice(home.length)
@@ -60,16 +60,18 @@ export default function Workspaces(): JSX.Element {
         <OpenAtLogin />
 
         <div className="ada-set-card">
-          <SettingRow
-            label="Restore archived workspaces automatically"
-            description="Skip the preview and bring back panes when you reopen a folder."
-          >
-            <Toggle
-              checked={settings.restoreArchivesAutomatically}
-              ariaLabel="Restore archived workspaces automatically"
-              onChange={(checked) => updateSettings({ restoreArchivesAutomatically: checked })}
-            />
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow
+              label="Restore archived workspaces automatically"
+              description="Skip the preview and bring back panes when you reopen a folder."
+            >
+              <Toggle
+                checked={settings.restoreArchivesAutomatically}
+                ariaLabel="Restore archived workspaces automatically"
+                onChange={(checked) => updateSettings({ restoreArchivesAutomatically: checked })}
+              />
+            </SettingRow>
+          </div>
         </div>
 
         <WorkbenchCard />
@@ -83,7 +85,7 @@ export default function Workspaces(): JSX.Element {
           ) : (
             <div className="ada-set-list">
               {archive.map((entry) => (
-                <div key={entry.key} className="ada-set-item ada-set-item--active">
+                <div key={entry.key} className="ada-set-item">
                   <div>
                     <div className="ada-set-item-name">{entry.name}</div>
                     <div className="ada-set-mono">{shorten(entry.rootDir, home)}</div>
@@ -125,10 +127,6 @@ export default function Workspaces(): JSX.Element {
         <div className="ada-set-card">
           <div className="ada-set-card-head">
             <span className="ada-set-card-title">Recent folders</span>
-            <span className="ada-set-card-spacer" />
-            <Button size="sm" disabled={recents.length === 0} onClick={clearRecents}>
-              Clear
-            </Button>
           </div>
           {recents.length === 0 ? (
             <div className="ada-set-list-empty">No recent folders</div>
@@ -143,6 +141,25 @@ export default function Workspaces(): JSX.Element {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="ada-set-card">
+          <div className="ada-set-card-head">
+            <span className="ada-set-card-title">Danger zone</span>
+          </div>
+          <div className="ada-set-group--danger">
+            <SettingRow label="Clear recent folders">
+              <Button
+                size="sm"
+                variant="ghost"
+                danger
+                disabled={recents.length === 0}
+                onClick={clearRecents}
+              >
+                Clear
+              </Button>
+            </SettingRow>
+          </div>
         </div>
       </div>
     </>
@@ -179,18 +196,20 @@ function OpenAtLogin(): JSX.Element {
   const supported = status?.supported ?? false
   return (
     <div className="ada-set-card">
-      <SettingRow
-        label="Open at login"
-        description={status?.reason ?? 'Start AI Detachment Alpha when you sign in to this computer.'}
-        dimmed={!supported}
-      >
-        <Toggle
-          checked={status?.enabled ?? false}
-          disabled={!supported || busy}
-          ariaLabel="Open at login"
-          onChange={change}
-        />
-      </SettingRow>
+      <div className="ada-set-rows">
+        <SettingRow
+          label="Open at login"
+          description={status?.reason ?? 'Start AI Detachment Alpha when you sign in to this computer.'}
+          dimmed={!supported}
+        >
+          <Toggle
+            checked={status?.enabled ?? false}
+            disabled={!supported || busy}
+            ariaLabel="Open at login"
+            onChange={change}
+          />
+        </SettingRow>
+      </div>
     </div>
   )
 }
@@ -257,16 +276,18 @@ function WorkbenchCard(): JSX.Element {
 
   return (
     <div className="ada-set-card">
-      <SettingRow
-        label="Set up a workbench in every new folder"
-        description="Claude keeps a live page of its work in each folder you open. Without this, set one up from a workspace's menu."
-      >
-        <Toggle
-          checked={settings.workbench.autoSetup}
-          ariaLabel="Set up a workbench in every new folder"
-          onChange={(checked) => updateSettings({ workbench: { ...settings.workbench, autoSetup: checked } })}
-        />
-      </SettingRow>
+      <div className="ada-set-rows">
+        <SettingRow
+          label="Set up a workbench in every new folder"
+          description="Claude keeps a live page of its work in each folder you open. Without this, set one up from a workspace's menu."
+        >
+          <Toggle
+            checked={settings.workbench.autoSetup}
+            ariaLabel="Set up a workbench in every new folder"
+            onChange={(checked) => updateSettings({ workbench: { ...settings.workbench, autoSetup: checked } })}
+          />
+        </SettingRow>
+      </div>
       {workspaces.length > 0 && (
         <div className="ada-set-list">
           {workspaces.map((workspace) => {

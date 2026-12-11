@@ -2,7 +2,7 @@ import { useMemo, useState, type JSX, type RefObject } from 'react'
 import type { PaneStatus, TodoItem, TodoTargets } from '../../../../shared/types'
 import { STATUS_LABEL } from '../../lib/status'
 import { defaultMessage, workspaceForTag } from '../../lib/todos'
-import { Button, Popover, Select, Toggle } from '../ui'
+import { Button, ClaudeMark, Popover, Select, Toggle } from '../ui'
 
 export interface TodoSendProps {
   item: TodoItem
@@ -113,7 +113,7 @@ export function TodoSend({ item, targets, anchor, onClose }: TodoSendProps): JSX
                 onClick={() => setPaneChoice(pane.paneId)}
               >
                 <span className="ada-todo-radio" aria-hidden="true" />
-                <span className={`ada-todo-pick-dot ada-todo-pick-dot--${pane.status}`} aria-hidden="true" />
+                <span className={`ada-dot ada-dot--${pane.status} ada-todo-pick-dot`} aria-hidden="true" />
                 <span className="ada-todo-pick-text">
                   <span className="ada-todo-pick-name">{pane.name}</span>
                   <span
@@ -133,7 +133,7 @@ export function TodoSend({ item, targets, anchor, onClose }: TodoSendProps): JSX
             >
               <span className="ada-todo-radio" aria-hidden="true" />
               <span className="ada-todo-pick-glyph" aria-hidden="true">
-                ✻
+                <ClaudeMark size={14} />
               </span>
               <span className="ada-todo-pick-text">
                 <span className="ada-todo-pick-name">New Claude pane</span>

@@ -1,6 +1,6 @@
 /**
  * Pair another desktop so this one can watch and drive it: a label for the
- * sidebar and the pairing key from that desktop's Settings → Remote. The key goes
+ * sidebar and the pairing key from that desktop's Settings, under Remote. The key goes
  * straight to main, which keeps it; a rejected pairing keeps the dialog open with
  * main's reason under the fields.
  */
@@ -85,7 +85,7 @@ export function RemoteAddMachine({ open, onClose }: RemoteAddMachineProps): JSX.
             onEnter={() => void pair()}
           />
           <span className="ada-remote-field-hint">
-            From the other desktop&apos;s Settings → Remote → Pairing key.
+            From the other desktop&apos;s Settings, under Remote, Pairing key.
           </span>
         </label>
         {error && <div className="ada-remote-field-error">{error}</div>}

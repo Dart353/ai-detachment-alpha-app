@@ -1,9 +1,9 @@
-/* The two bits of markup the menu builders render themselves: Claude Code's ✻
+/* The two bits of markup the menu builders render themselves: Claude Code's mark
    and the pane-colour swatch row. Everything else is a plain ContextMenu row. */
 
 .ada-menu-claude {
+  display: inline-flex;
   color: var(--ada-accent);
-  font-size: 12px;
   line-height: 1;
 }
 
@@ -25,11 +25,12 @@
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--ada-line-12);
-  border-radius: var(--ada-radius-chip);
+  border: none;
+  border-radius: var(--ada-radius-inline);
   cursor: pointer;
 }
 
 .ada-pane-swatch.is-on {
-  border-color: var(--ada-text-strong);
+  outline: 2px solid var(--ada-text-strong);
+  outline-offset: 1px;
 }

@@ -1,6 +1,6 @@
 /**
  * The bar over one remote pane in the canvas. It reads as the local pane header
- * does — dot, name, model, status, and actions that appear on hover or focus —
+ * does — dot, name, status, model, and actions that appear on hover or focus —
  * because it is the same kind of object, seen from another machine.
  */
 import type { JSX } from 'react'
@@ -14,7 +14,7 @@ import '../PaneHeader.css'
 import './remote.css'
 
 /** Icon size (design: 12–14px, muted grey). */
-const ICON = 13
+const ICON = 14
 
 export interface RemotePaneHeaderProps {
   hostId: string
@@ -56,20 +56,23 @@ export function RemotePaneHeader({
 
   return (
     <div className={`ada-pane-header${focused ? ' is-focused' : ''}`}>
-      <span className={`ada-pane-dot ada-pane-dot-${status}`} title={STATUS_LABEL[status]} />
+      <span
+        className={`ada-dot ada-dot--${status} ada-pane-dot ada-pane-dot-${status}`}
+        title={STATUS_LABEL[status]}
+      />
       <span className="ada-pane-name" title={pane.summary ?? pane.name}>
         {pane.name}
       </span>
+      <span className={`ada-pane-status ada-pane-status-${status}`}>
+        {pane.status === 'starting' ? 'Starting' : STATUS_LABEL[status]}
+      </span>
       <span className="ada-pane-kind">{pane.model ? shortModel(pane.model) : kindLabel(pane.kind)}</span>
-      <span className="ada-pane-spacer" />
       {cols !== null && rows !== null && (
         <span className="ada-pane-share" title="The size this pane has on its own machine">
           {cols}×{rows}
         </span>
       )}
-      <span className={`ada-pane-status ada-pane-status-${status}`}>
-        {pane.status === 'starting' ? 'Starting' : STATUS_LABEL[status]}
-      </span>
+      <span className="ada-pane-spacer" />
       <span className="ada-pane-actions">
         <button
           type="button"

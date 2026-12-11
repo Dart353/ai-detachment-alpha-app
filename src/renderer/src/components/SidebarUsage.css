@@ -1,8 +1,10 @@
 /* The sidebar footer's usage meters (design README 4a). Two quiet rows above the
-   path and branch lines, sized to sit inside the 244px column without wrapping. */
+   path and branch lines, sized to sit inside the 244px column without wrapping.
+   Neutral until a window is nearly spent: at 90% the bar and its reset line
+   turn warn. */
 
 .ada-sbu {
-  padding-bottom: 10px;
+  padding-bottom: 12px;
 }
 
 .ada-sbu-block + .ada-sbu-block {
@@ -18,10 +20,8 @@
 }
 
 .ada-sbu-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--ada-text-faint);
+  font-size: 12px;
+  color: var(--ada-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -29,29 +29,27 @@
 
 .ada-sbu-pct {
   flex: none;
-  font-family: var(--ada-font-mono);
-  font-size: 10px;
-  color: var(--ada-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-secondary);
 }
 
 .ada-sbu-reset {
-  margin-top: 5px;
-  font-size: 10px;
-  color: var(--ada-text-faint);
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ada-sbu-unavailable {
-  padding-bottom: 10px;
-  font-size: 10px;
-  color: var(--ada-text-faint);
+.ada-sbu-reset--warn {
+  color: var(--ada-warn);
 }
 
-/* The per-pane share in the tree reads brighter on the focused row and quieter
-   on the rest. It lives here rather than in Sidebar.css because the number
-   itself is usage, not navigation. */
-.ada-sb-pane:not(.ada-sb-pane--active) .ada-sb-share {
-  color: var(--ada-text-dim);
+.ada-sbu-unavailable {
+  padding-bottom: 12px;
+  font-size: 12px;
+  color: var(--ada-text-muted);
 }

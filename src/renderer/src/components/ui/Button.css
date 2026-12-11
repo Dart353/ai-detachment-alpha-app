@@ -1,22 +1,24 @@
-/* The button family (design README screens 1d, 1e, 1f). Four weights, one shape
-   language: everything is a flex row so an icon never shifts the label's baseline. */
+/* The button family (style spec §6 "Buttons"). Four weights, one shape language:
+   everything is a flex row so an icon never shifts the label's baseline. No
+   borders: a button stands out by fill and tone, never by a line. */
 
 .ada-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 6px 16px;
-  border: 1px solid transparent;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border: none;
   border-radius: var(--ada-radius-button);
   background: transparent;
   font-family: var(--ada-font-ui);
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background 120ms ease;
 }
 
 .ada-btn:disabled {
@@ -24,88 +26,88 @@
   cursor: default;
 }
 
-/* Primary — the single accent action on a screen. Dark ink, because #f05219 at
+/* Primary — the single accent action on a view. Dark ink, because the accent at
    full strength is far too bright to carry light text. */
 .ada-btn-primary {
   background: var(--ada-accent);
-  /* no token: the ink used only on top of a filled accent surface */
-  color: #1a1a1a;
+  color: var(--ada-ink-on-accent);
 }
 
-/* Brightened rather than given a second accent literal — the token stays the
-   only place the brand colour is written down. */
 .ada-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--ada-accent-hover);
+}
+
+.ada-btn-primary:active:not(:disabled) {
+  background: var(--ada-accent-press);
 }
 
 .ada-btn-primary:disabled {
-  background: var(--ada-line-10);
+  background: var(--ada-wash);
 }
 
-/* Outline — the neighbouring, equal-rank action ("Quick terminal" beside "Open folder…"). */
+/* Outline (the spec's "secondary") — the neighbouring, equal-rank action. A wash
+   fill with a top light, not a border. */
 .ada-btn-outline {
-  /* no token: the .14 border alpha the mockups use for standing buttons */
-  border-color: rgba(255, 255, 255, 0.14);
-  color: var(--ada-text-secondary);
-  font-weight: 600;
+  background: var(--ada-wash);
+  box-shadow: var(--ada-light-top);
+  color: var(--ada-text-strong);
 }
 
 .ada-btn-outline:hover:not(:disabled) {
-  background: var(--ada-line-06);
-  border-color: var(--ada-line-16);
-  color: var(--ada-text-primary);
+  background: var(--ada-wash-hover);
 }
 
-.ada-btn-outline:disabled {
-  border-color: var(--ada-line-08);
-}
-
-/* Ghost — chrome that should not read as a control until it is pointed at. */
+/* Ghost (the spec's "quiet") — chrome that should not read as a control until it
+   is pointed at. */
 .ada-btn-ghost {
-  color: var(--ada-text-muted);
-  font-weight: 600;
+  color: var(--ada-text-tertiary);
 }
 
 .ada-btn-ghost:hover:not(:disabled) {
-  background: var(--ada-line-06);
-  color: var(--ada-text-primary);
+  background: var(--ada-wash);
+  color: var(--ada-text-secondary);
 }
 
 /* Icon — the square glyph buttons in pane headers and the titlebar. */
 .ada-btn-icon {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-radius: 6px;
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 
 .ada-btn-icon:hover:not(:disabled) {
-  background: var(--ada-line-06);
-  color: var(--ada-text-primary);
+  background: var(--ada-wash);
+  color: var(--ada-text-secondary);
 }
 
-/* "The thing I open is open" — same wash the layout-picker icon wears in 1b.
-   Primary is loud enough already, so it keeps its own fill. */
+/* "The thing I open is open". Primary is loud enough already, so it keeps its
+   own fill. */
 .ada-btn-icon.ada-btn-active,
 .ada-btn-ghost.ada-btn-active,
 .ada-btn-outline.ada-btn-active {
-  background: var(--ada-line-08);
+  background: var(--ada-wash-hover);
   color: var(--ada-text-primary);
 }
 
 .ada-btn-sm {
-  padding: 4px 10px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 10px;
 }
 
 .ada-btn-lg {
-  padding: 9px 20px;
-  border-radius: 8px;
+  height: 36px;
 }
 
-.ada-btn-icon.ada-btn-sm,
+.ada-btn-icon.ada-btn-sm {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
 .ada-btn-icon.ada-btn-lg {
+  width: 28px;
+  height: 28px;
   padding: 0;
 }
 
@@ -115,7 +117,7 @@
 
 .ada-btn-primary.ada-btn-danger:not(:disabled) {
   background: var(--ada-warn);
-  color: #1a1a1a;
+  color: var(--ada-ink-on-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

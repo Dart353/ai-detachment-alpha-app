@@ -662,7 +662,7 @@ export default function ExplorerPanel({ workspaceId }: ExplorerPanelProps): JSX.
   return (
     <div className="ada-explorer" style={style} aria-label="Explorer">
       <div className="ada-explorer-head">
-        <span className="ada-explorer-title">EXPLORER</span>
+        <span className="ada-explorer-title">Explorer</span>
         <span className="ada-explorer-root" title={root}>
           {baseName(root)}
         </span>

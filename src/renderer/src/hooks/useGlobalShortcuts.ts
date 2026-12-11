@@ -15,6 +15,7 @@ import { useEffect } from 'react'
 import { useApp } from '../store/app'
 import { zonePaneIds } from '../lib/zones'
 import { toggleTodoBoard } from '../store/todos'
+import { useRemote } from '../store/remote'
 
 /** True for a real text field — but never for xterm's hidden input. */
 function isTextEntry(target: EventTarget | null): boolean {
@@ -23,6 +24,20 @@ function isTextEntry(target: EventTarget | null): boolean {
   if (target.isContentEditable) return false
   const tag = target.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA'
+}
+
+/**
+ * The sidebar's "New agent" row and Ctrl+N: one more pane of the default kind
+ * in the active workspace. False when no workspace is open, or when the local
+ * grid is not showing (a pane added behind Settings or a remote machine would be
+ * invisible).
+ */
+export function addAgentToActiveWorkspace(): boolean {
+  const state = useApp.getState()
+  if (!state.activeWorkspaceId || state.view !== 'grid') return false
+  if (useRemote.getState().mode === 'remote') return false
+  state.addPane(state.activeWorkspaceId, { kind: state.settings.defaultPaneKind })
+  return true
 }
 
 export function useGlobalShortcuts(): void {
@@ -52,6 +67,8 @@ export function useGlobalShortcuts(): void {
       } else if (!event.shiftKey && key === 'b') {
         state.toggleSidebar()
         handled = true
+      } else if (!event.shiftKey && key === 'n') {
+        handled = addAgentToActiveWorkspace()
       } else if (event.shiftKey && key === 'm') {
         if (workspace?.focusedPaneId) {
           state.toggleMaximize(workspace.focusedPaneId)

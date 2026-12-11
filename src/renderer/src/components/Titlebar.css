@@ -7,8 +7,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 8px 0 14px;
-  background: var(--ada-bg-window);
+  /* No right padding: the window controls sit flush in the top-right corner. */
+  padding: 0 0 0 14px;
+  background: var(--ada-plane-base);
   -webkit-app-region: drag;
 }
 
@@ -25,12 +26,12 @@
    installed app. Plain text in the drag region: it opts out of nothing. */
 .ada-titlebar-profile {
   flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--ada-warn);
+  padding: 0 8px;
   border-radius: var(--ada-radius-chip);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--ada-warn);
+  background: var(--ada-wash);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ada-text-secondary);
   pointer-events: none;
   user-select: none;
 }
@@ -44,8 +45,9 @@
   flex: 1;
   display: flex;
   justify-content: center;
-  font-size: 12px;
-  color: var(--ada-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ada-text-strong);
 }
 
 /* Breathing room between the app's own controls and the window's. */
@@ -56,69 +58,81 @@
 
 .ada-titlebar-controls {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 0;
   flex: none;
+}
+
+/* Titlebar glyph buttons are wider than tall. */
+.ada-titlebar .ada-titlebar-toggle,
+.ada-titlebar .ada-titlebar-wide {
+  width: 32px;
+  height: 28px;
+  border-radius: var(--ada-radius-button);
+  color: var(--ada-text-muted);
+}
+
+.ada-titlebar .ada-titlebar-toggle:hover:not(:disabled),
+.ada-titlebar .ada-titlebar-wide:hover:not(:disabled) {
+  background: var(--ada-wash-hover);
 }
 
 /* The sidebar and explorer toggles wear a quieter "on" wash than the layout
    picker, which is a popover-is-open state rather than a persistent one. */
 .ada-titlebar .ada-titlebar-toggle.ada-btn-active {
-  background: var(--ada-line-06);
+  background: var(--ada-wash);
 }
 
-/* Titlebar glyph buttons are wider than tall — the window-control proportion. */
-.ada-titlebar .ada-titlebar-wide,
+/* The window's own controls: full bar height, square corners, flush right. */
 .ada-titlebar .ada-titlebar-winbtn {
-  width: 34px;
-  height: 26px;
-}
-
-.ada-titlebar .ada-titlebar-winbtn {
+  width: 46px;
+  height: 40px;
+  border-radius: 0;
   color: var(--ada-text-muted);
+}
+
+.ada-titlebar .ada-titlebar-winbtn:hover:not(:disabled) {
+  background: var(--ada-wash-hover);
 }
 
 /* No red anywhere in this app: close hovers a shade brighter, nothing more. */
 .ada-titlebar .ada-titlebar-close:hover:not(:disabled) {
-  background: var(--ada-line-08);
+  background: var(--ada-wash-press);
 }
 
-/* The todo board's button wears a count: open todos in grey, an agent that
-   finished in green, one that is waiting on you in the warn tone. */
+/* The todo board's button wears a count: open todos and an agent that finished
+   in a quiet wash, one that is waiting on you in the warn tone. */
 .ada-titlebar .ada-titlebar-todo {
   position: relative;
 }
 
 .ada-titlebar-badge {
   position: absolute;
-  top: 1px;
-  right: 2px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
-  font-family: var(--ada-font-mono);
-  font-size: 8.5px;
-  font-weight: 700;
+  border-radius: var(--ada-radius-chip);
+  font-family: var(--ada-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   pointer-events: none;
 }
 
-.ada-titlebar-badge--neutral {
-  background: var(--ada-line-16);
-  color: var(--ada-text-primary);
-}
-
+.ada-titlebar-badge--neutral,
 .ada-titlebar-badge--finished {
-  background: var(--ada-done);
-  color: var(--ada-bg-app);
+  background: var(--ada-wash-press);
+  color: var(--ada-text-secondary);
 }
 
 .ada-titlebar-badge--attention {
   background: var(--ada-warn);
-  /* no token: the ink used only on top of a filled accent surface */
-  color: #1a1a1a;
+  color: var(--ada-ink-on-accent);
 }

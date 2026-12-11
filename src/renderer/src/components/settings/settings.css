@@ -1,62 +1,60 @@
-/* The shared furniture of every settings section (design README 1f): the section
-   heading, the cards it stacks, and the label/control rows inside them. Section
-   files style only what is theirs; anything two sections would repeat lives here. */
+/* The shared furniture of every settings section (Layered sheets, "Settings
+   pages"): the page heading, the sections it stacks, and the groups of tile rows
+   inside them. Section files style only what is theirs; anything two sections
+   would repeat lives here. */
 
 .ada-set-title {
-  font-size: 16px;
-  font-weight: 700;
+  font: var(--ada-type-page);
   color: var(--ada-text-strong);
 }
 
 .ada-set-sub {
   margin-top: 6px;
   max-width: 560px;
-  font-size: 12px;
-  line-height: 1.55;
+  font: var(--ada-type-ui);
   color: var(--ada-text-muted);
 }
 
-/* The column of cards under a section's copy. */
+/* The column of sections under a page's copy. */
 .ada-set-cards {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 32px;
   margin-top: 24px;
-  max-width: 760px;
 }
 
+/* A section, not a box: its heading, then its groups, on the sheet itself. */
 .ada-set-card {
-  padding: 16px 18px;
-  border: 1px solid var(--ada-line-10);
-  border-radius: var(--ada-radius-card);
-  /* no token: the barely-there card wash the settings screen uses */
-  background: rgba(255, 255, 255, 0.02);
-}
-
-/* A card that is not available here (a Windows-only setting elsewhere): quieter
-   border, no wash, and its controls read as inert. */
-.ada-set-card--dim {
-  border-color: var(--ada-line-08);
-  background: transparent;
+  min-width: 0;
 }
 
 .ada-set-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-height: 28px;
+}
+
+/* Whatever follows a section's heading sits 12px under it. */
+.ada-set-card-head + * {
+  margin-top: 12px;
 }
 
 .ada-set-card-title {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--ada-text-strong);
 }
 
+/* A section that is not available here (a Windows-only setting elsewhere): its
+   heading steps back. */
 .ada-set-card--dim .ada-set-card-title {
   color: var(--ada-text-secondary);
 }
 
-/* The CLI marks (✻ ◍ ✦): glyphs, not icons, so they keep the vendor's own sign. */
+/* The CLI marks in section headings: glyphs, not icons, so they keep the
+   vendor's own sign. */
 .ada-set-glyph {
   font-size: 13px;
   line-height: 1;
@@ -72,39 +70,72 @@
 }
 
 .ada-set-card-hint {
-  margin-top: 10px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--ada-text-dim);
+  margin-top: 8px;
+  font: var(--ada-type-small);
+  color: var(--ada-text-muted);
 }
 
-/* === rows =================================================================== */
+/* A hint that opens its block, with nothing above it to space away from. */
+.ada-set-card-hint--flush {
+  margin-top: 0;
+}
 
-/* Rows that follow a card header rather than starting the card. */
-.ada-set-rows {
-  margin-top: 6px;
+/* === groups and tile rows =================================================== */
+
+/* A group: tile rows on the sheet's tone, 1px apart, so the seam between them is
+   a tone and not a line. The group clips its rows to the outer corners.
+   --danger is the same group, last on its page under the heading "Danger zone",
+   holding the page's destructive buttons. */
+.ada-set-rows,
+.ada-set-list,
+.ada-set-group--danger {
+  display: grid;
+  gap: 1px;
+  background: var(--ada-plane-sheet);
+  border-radius: var(--ada-radius-card);
+  overflow: hidden;
+}
+
+.ada-set-row,
+.ada-set-item,
+.ada-skills-row {
+  min-height: 52px;
+  padding: 12px 16px;
+  background: var(--ada-plane-tile);
+}
+
+/* Rows a page set straight into a section, without a group around them, still
+   read as one: neighbours sit 1px apart and the run takes the group's outer
+   corners. */
+.ada-set-card > :is(.ada-set-row, .ada-skills-row) + :is(.ada-set-row, .ada-skills-row) {
+  margin-top: 1px;
+}
+
+.ada-set-card > :is(.ada-set-row, .ada-skills-row):not(:is(.ada-set-row, .ada-skills-row) + *) {
+  border-top-left-radius: var(--ada-radius-card);
+  border-top-right-radius: var(--ada-radius-card);
+}
+
+.ada-set-card > :is(.ada-set-row, .ada-skills-row):not(:has(+ :is(.ada-set-row, .ada-skills-row))) {
+  border-bottom-left-radius: var(--ada-radius-card);
+  border-bottom-right-radius: var(--ada-radius-card);
+}
+
+/* A group or list after rows or a hint in the same section stands apart. */
+.ada-set-card > * + .ada-set-list,
+.ada-set-card > * + .ada-set-rows,
+.ada-set-card > * + .ada-set-group--danger {
+  margin-top: 12px;
 }
 
 .ada-set-row {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 11px 0;
-  border-top: 1px solid var(--ada-line-06);
-}
-
-/* The first row sits flush against the card's own padding. */
-.ada-set-row:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.ada-set-row:last-child {
-  padding-bottom: 0;
 }
 
 .ada-set-row--dim {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 .ada-set-row-text {
@@ -113,15 +144,15 @@
 }
 
 .ada-set-row-label {
-  font-size: 12.5px;
+  font: var(--ada-type-ui);
   color: var(--ada-text-primary);
 }
 
 .ada-set-row-desc {
-  margin-top: 3px;
-  font-size: 11.5px;
+  margin-top: 2px;
+  font-size: 12px;
   line-height: 1.45;
-  color: var(--ada-text-dim);
+  color: var(--ada-text-muted);
 }
 
 .ada-set-row-control {
@@ -133,31 +164,38 @@
 
 /* === stepper ================================================================ */
 
+/* A well holding two quiet nudge buttons around the value. */
 .ada-set-stepper {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ada-line-12);
+  padding: 3px;
   border-radius: var(--ada-radius-button);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
 }
 
 .ada-set-stepper-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--ada-radius-seg);
   background: transparent;
   color: var(--ada-text-muted);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-set-stepper-btn:hover:not(:disabled) {
-  background: var(--ada-line-06);
+  background: var(--ada-wash);
   color: var(--ada-text-primary);
+}
+
+.ada-set-stepper-btn:active:not(:disabled) {
+  background: var(--ada-wash-hover);
 }
 
 .ada-set-stepper-btn:disabled {
@@ -166,20 +204,22 @@
 }
 
 .ada-set-stepper-value {
-  min-width: 34px;
+  min-width: 40px;
   text-align: center;
-  font-family: var(--ada-font-mono);
-  font-size: 11.5px;
+  font: var(--ada-type-ui);
+  font-variant-numeric: tabular-nums;
   color: var(--ada-text-primary);
 }
 
-/* The live type sample under the Appearance controls; the face and size come
-   from the settings themselves, so only the frame is styled here. */
+/* The live type sample under the Appearance controls: a deep well, since it is
+   what the terminal will print. The face and size come from the settings
+   themselves, so only the frame is styled here. */
 .ada-appearance-preview {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: var(--ada-radius-row);
-  background: var(--ada-bg-term);
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-radius: var(--ada-radius-card);
+  background: var(--ada-plane-deep);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-secondary);
   line-height: 1.6;
   white-space: nowrap;
@@ -191,8 +231,8 @@
 
 /* Status dot: green when the thing is live, grey when it is merely present. */
 .ada-set-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
   background: var(--ada-text-disabled);
@@ -202,8 +242,27 @@
   background: var(--ada-done);
 }
 
+/* The answer to a "Check" press, under the row that asked for it: the machine's
+   words, so mono. Defined before the ok and warn tones so they win. */
+.ada-set-probe {
+  margin-top: 8px;
+  font-family: var(--ada-font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ada-text-muted);
+  word-break: break-all;
+}
+
+/* Green only where it marks a passed check. */
 .ada-set-ok {
   font-size: 11.5px;
+  color: var(--ada-done);
+}
+
+/* The passed-check icon, sitting on the probe line's text. */
+.ada-set-ok-icon {
+  vertical-align: text-bottom;
+  margin-right: 6px;
   color: var(--ada-done);
 }
 
@@ -212,49 +271,53 @@
   color: var(--ada-warn);
 }
 
-/* The answer to a "Check" press, under the row that asked for it. */
-.ada-set-probe {
-  margin-top: 12px;
-  font-family: var(--ada-font-mono);
-  line-height: 1.5;
-  word-break: break-all;
-}
-
+/* Paths and commands only. */
 .ada-set-mono {
   font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font-size: 11.5px;
+  color: var(--ada-text-muted);
 }
 
-/* A list of things the section owns (accounts, archived workspaces). */
-.ada-set-list {
+/* The "Saved" note: a zero-height strip pinned to the column's top edge, so it
+   stays in view while the page scrolls and never pushes the content down. */
+.ada-set-saved {
+  position: sticky;
+  top: 12px;
+  z-index: 1;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
+  justify-content: flex-end;
+  height: 0;
+  overflow: visible;
+}
+
+.ada-set-saved-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  font: var(--ada-type-meta);
+  color: var(--ada-text-muted);
+}
+
+.ada-set-saved-check {
+  flex: none;
+  color: var(--ada-done);
 }
 
 .ada-set-list-empty {
-  margin-top: 14px;
-  font-size: 11.5px;
-  color: var(--ada-text-dim);
+  font: var(--ada-type-small);
+  color: var(--ada-text-muted);
 }
 
 .ada-set-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 8px;
-}
-
-.ada-set-item--active {
-  background: var(--ada-line-05);
+  gap: 12px;
 }
 
 .ada-set-item-name {
-  font-size: 12.5px;
-  color: var(--ada-text-secondary);
+  font: var(--ada-type-ui);
+  color: var(--ada-text-primary);
 }
 
 .ada-set-item--active .ada-set-item-name {
@@ -264,22 +327,24 @@
 
 .ada-set-item-desc {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--ada-text-muted);
 }
 
 .ada-set-item-meta {
   flex: none;
-  font-size: 11px;
-  color: var(--ada-text-faint);
+  font: var(--ada-type-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
 }
 
 /* Inline confirm: the destructive step never leaves the row it belongs to. */
 .ada-set-confirm {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: 8px;
+  font: var(--ada-type-small);
   color: var(--ada-text-muted);
 }
 
@@ -293,14 +358,13 @@
 }
 
 .ada-set-field-label {
-  font-size: 11.5px;
-  color: var(--ada-text-muted);
+  font: var(--ada-type-small);
+  color: var(--ada-text-secondary);
 }
 
 .ada-set-error {
-  margin-top: 10px;
-  font-size: 11.5px;
-  line-height: 1.45;
+  margin-top: 8px;
+  font: var(--ada-type-small);
   color: var(--ada-warn);
 }
 
@@ -310,33 +374,33 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 28px 18px;
+  gap: 8px;
+  padding: 28px 16px;
 }
 
 .ada-about-brand {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font: var(--ada-type-small);
+  font-weight: 600;
   color: var(--ada-text-muted);
 }
 
 .ada-about-version {
   font-family: var(--ada-font-mono);
   font-size: 11.5px;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-muted);
 }
 
 /* === the sign-in modal ====================================================== */
 
-/* The embedded `claude setup-token` terminal. Height is set inline from the
-   chosen type size, since it is a row count, not a pixel constant. */
+/* The embedded `claude setup-token` terminal, pressed in as the deepest well.
+   Height is set inline from the chosen type size, since it is a row count, not
+   a pixel constant. */
 .ada-mint-term {
   margin-top: 14px;
   padding: 8px 10px;
-  border: 1px solid var(--ada-line-08);
-  border-radius: var(--ada-radius-pane);
-  background: var(--ada-bg-term);
+  border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-deep);
+  box-shadow: var(--ada-press-well);
   overflow: hidden;
 }
 
@@ -345,17 +409,16 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .ada-mint-paste-toggle {
   display: block;
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 0;
   border: none;
   background: transparent;
-  font-family: var(--ada-font-ui);
-  font-size: 11.5px;
+  font: var(--ada-type-small);
   color: var(--ada-text-muted);
   cursor: pointer;
 }
@@ -364,14 +427,25 @@
   color: var(--ada-text-primary);
 }
 
-/* The 64-character pairing key: let it wrap rather than push the buttons off. */
+/* The open/closed chevron, sitting on the toggle's text. */
+.ada-mint-paste-chevron {
+  vertical-align: text-bottom;
+  margin-right: 4px;
+}
+
+/* The 64-character pairing key: a small well that wraps rather than pushing the
+   buttons off. */
 .ada-set-key {
   max-width: 280px;
+  padding: 4px 8px;
+  border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   word-break: break-all;
   user-select: text;
 }
 
-/* The update block under the version. It sits inside the About card's column,
+/* The update block under the version. It sits inside the About section's column,
    so it only has to set its own rhythm and keep the status line centred. */
 .ada-about-update {
   display: flex;
@@ -383,8 +457,7 @@
 }
 
 .ada-about-update-line {
-  font-size: 11.5px;
-  line-height: 1.5;
+  font: var(--ada-type-small);
   text-align: center;
   color: var(--ada-text-muted);
 }
@@ -392,7 +465,7 @@
 /* === custom agents ========================================================== */
 
 /* The text column of a list row may shrink, so a long prompt preview ellipsizes
-   instead of pushing the row's buttons off the card. */
+   instead of pushing the row's buttons off the group. */
 .ada-set-item-text {
   min-width: 0;
 }
@@ -403,6 +476,8 @@
   text-overflow: ellipsis;
 }
 
+/* The prompt box: it also wears .ada-input, so it is already the field well
+   (no border, pressed in, radius 9); this only makes it taller. */
 .ada-set-textarea {
   min-height: 200px;
   resize: vertical;
@@ -415,7 +490,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .ada-skills-bar > :first-child {
@@ -424,52 +499,55 @@
 }
 
 .ada-skills-empty {
-  padding: 18px 2px;
-  font-size: 11.5px;
+  padding: 16px 0;
+  font: var(--ada-type-small);
   color: var(--ada-text-muted);
 }
 
-/* The group header inside a card: what these are, and where they come from. */
+/* The group heading inside a section: what these are, and where they come from. */
 .ada-skills-group {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding-bottom: 4px;
+  padding-bottom: 8px;
 }
 
 .ada-skills-group-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ada-text-muted);
+  font: var(--ada-type-small);
+  font-weight: 600;
+  color: var(--ada-text-secondary);
 }
 
 .ada-skills-group-hint {
   flex: 1;
   min-width: 0;
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font: var(--ada-type-meta);
+  color: var(--ada-text-muted);
 }
 
 .ada-skills-count {
-  font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font: var(--ada-type-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
 }
 
+/* A skill is a tile row (see the groups above); hover lays the wash over the
+   tile tone. */
 .ada-skills-row {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
-  padding: 7px 8px;
-  margin: 0 -8px;
-  border-radius: var(--ada-radius-row);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-skills-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: linear-gradient(var(--ada-wash), var(--ada-wash)), var(--ada-plane-tile);
+}
+
+.ada-skills-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .ada-skills-row-head {
@@ -480,13 +558,13 @@
 
 .ada-skills-name {
   font-family: var(--ada-font-mono);
-  font-size: 11.5px;
-  color: var(--ada-text-secondary);
+  font-size: 12px;
+  color: var(--ada-text-primary);
 }
 
 .ada-skills-origin {
-  font-size: 10px;
-  color: var(--ada-text-faint);
+  font: var(--ada-type-meta);
+  color: var(--ada-text-dim);
 }
 
 /* Two lines of the description is enough to know what a skill is for; the rest
@@ -496,8 +574,8 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 10.5px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--ada-text-muted);
 }
 
@@ -506,13 +584,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .ada-skill-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ada-skill-title {
@@ -525,8 +603,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-family: var(--ada-font-mono);
-  font-size: 10.5px;
-  color: var(--ada-text-faint);
+  font-size: 11.5px;
+  color: var(--ada-text-muted);
 }
 
 .ada-skill-body {
@@ -534,13 +612,17 @@
   padding: 0;
 }
 
+/* The skill's source file: the machine's record, pressed into the sheet. */
 .ada-skill-source {
   margin: 0;
-  padding: 14px 18px;
+  padding: 12px 16px;
   overflow-x: auto;
   white-space: pre-wrap;
+  border-radius: var(--ada-radius-card);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   font-family: var(--ada-font-mono);
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--ada-text-secondary);
 }

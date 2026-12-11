@@ -145,7 +145,7 @@ function isAbsolutePath(value: string): boolean {
 function isAppShortcut(event: KeyboardEvent): boolean {
   if (!event.ctrlKey && !event.metaKey) return false
   const key = event.key.toLowerCase()
-  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b'
+  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b' || key === 'n'
   // Shift+[ and Shift+] arrive as { and } on most layouts, so both spellings count.
   return key === 'm' || key === 'l' || key === 't' || key === '[' || key === ']' || key === '{' || key === '}'
 }
@@ -445,7 +445,7 @@ export function TerminalPane({
         }}
         onDragEnd={onHeaderDragEnd}
       />
-      {/* the operator's chosen colour, as a hairline seam under the bar */}
+      {/* the operator's chosen colour, as a rounded colour bar under the header */}
       {pane.color && (
         <span className="ada-pane-seam" style={{ background: pane.color }} aria-hidden />
       )}

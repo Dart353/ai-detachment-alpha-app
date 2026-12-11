@@ -249,7 +249,7 @@ export function WorkbenchView({ workspaceId, scope }: WorkbenchViewProps): JSX.E
                   <span>Done</span>
                   <span>
                     {groups.done.length}{' '}
-                    {doneOpen ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+                    {doneOpen ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
                   </span>
                 </button>
                 {(doneOpen || task.status === 'done' || query.trim() !== '') && groups.done.map(railRow)}
@@ -463,7 +463,7 @@ export function WorkbenchView({ workspaceId, scope }: WorkbenchViewProps): JSX.E
                 <span className="ada-wb-target">
                   About {targetLabel(target)}
                   <button type="button" aria-label="Comment on the whole task instead" onClick={() => setTarget({ kind: 'task' })}>
-                    <X size={11} strokeWidth={1.5} />
+                    <X size={12} strokeWidth={1.5} />
                   </button>
                 </span>
               )}

@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Folder,
   FolderOpen,
   Pencil,
   Plus,
@@ -24,12 +25,14 @@ import { WorkbenchBadge } from './WorkbenchBadge'
 import { isWorkbenchPane } from '../lib/workbench'
 import { workbenchMenuItem } from './WorkbenchSetup'
 import { paneColorVars } from './paneColor'
-import { Button, ContextMenu, TextInput, type MenuItem } from './ui'
+import { Button, ClaudeMark, ContextMenu, Kbd, TextInput, type MenuItem } from './ui'
 import { selectActiveWorkspace, useApp } from '../store/app'
 import { useRuntime } from '../store/runtime'
 import { STATUS_LABEL } from '../lib/status'
 import { useGitStatus } from '../hooks/useGitStatus'
-import { usePaneShare } from '../hooks/useUsage'
+import { useNow, usePaneShare } from '../hooks/useUsage'
+import { addAgentToActiveWorkspace } from '../hooks/useGlobalShortcuts'
+import { rowText } from '../lib/sidebarRow'
 import type { Pane, PaneStatus, Workspace } from '../../../shared/types'
 import './Sidebar.css'
 
@@ -43,11 +46,17 @@ const WORKSPACE_ROW_MIME = 'application/x-ada-workspace-row'
 /** The same for a pane row, which reorders only within its own workspace. */
 const PANE_ROW_MIME = 'application/x-ada-pane-row'
 
-/** Icon size for every glyph in the sidebar (design: 12–14px, muted grey). */
+/** Icon size for the sidebar's menus and small controls (design: 12–14px). */
 const ICON = 13
+
+/** Icon size for the New agent row's plus and the workspace folder. */
+const ROW_ICON = 14
 
 /** Characters the footer path is allowed before it is middle-ellipsized. */
 const PATH_MAX_CHARS = 34
+
+/** How often the one-line rows' "4 min ago" re-reads the clock. */
+const AGO_TICK_MS = 30_000
 
 interface MenuAnchor {
   kind: 'workspace' | 'pane'
@@ -100,6 +109,7 @@ function SidebarTree(): JSX.Element {
   const duplicatePane = useApp((state) => state.duplicatePane)
   const startFresh = useApp((state) => state.startFresh)
   const focusPane = useApp((state) => state.focusPane)
+  const nowMs = useNow(AGO_TICK_MS)
 
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const [menu, setMenu] = useState<MenuAnchor | null>(null)
@@ -235,7 +245,11 @@ function SidebarTree(): JSX.Element {
   const workspaceMenuItems = (workspace: Workspace): MenuItem[] => [
     {
       label: 'New agent (Claude Code)',
-      icon: <span className="ada-sb-glyph">✻</span>,
+      icon: (
+        <span className="ada-sb-glyph">
+          <ClaudeMark size={14} />
+        </span>
+      ),
       onClick: () => addPane(workspace.id, { kind: 'claude' })
     },
     {
@@ -308,8 +322,21 @@ function SidebarTree(): JSX.Element {
 
   return (
     <>
+      <button
+        type="button"
+        className="ada-sb-newagent"
+        disabled={!activeWorkspaceId}
+        onClick={addAgentToActiveWorkspace}
+      >
+        <Plus size={ROW_ICON} className="ada-sb-newagent-plus" aria-hidden="true" />
+        <span className="ada-sb-newagent-label">
+          {defaultPaneKind === 'claude' ? 'New agent' : 'New terminal'}
+        </span>
+        <Kbd>{window.api?.platform === 'darwin' ? '⌘ N' : 'Ctrl N'}</Kbd>
+      </button>
+
       <div className="ada-sidebar-head">
-        <span className="ada-sidebar-title">WORKSPACES</span>
+        <span className="ada-sidebar-title">Workspaces</span>
         <Button
           variant="icon"
           size="sm"
@@ -407,6 +434,7 @@ function SidebarTree(): JSX.Element {
                     <ChevronDown size={ICON} />
                   )}
                 </button>
+                <Folder size={ROW_ICON} className="ada-sb-folder" aria-hidden="true" />
                 {renamingThis ? (
                   <RenameField
                     initial={workspace.name}
@@ -432,6 +460,7 @@ function SidebarTree(): JSX.Element {
                       key={pane.id}
                       pane={pane}
                       rootDir={workspace.rootDir}
+                      nowMs={nowMs}
                       dragging={paneDrag?.id === pane.id}
                       dropEdge={paneDropEdge(workspace, paneIndex)}
                       onDragStart={(event) => {
@@ -457,16 +486,6 @@ function SidebarTree(): JSX.Element {
                       }}
                     />
                   ))}
-                  <button
-                    type="button"
-                    className="ada-sb-new"
-                    onClick={() => addPane(workspace.id, { kind: defaultPaneKind })}
-                  >
-                    <span className="ada-sb-new-plus" aria-hidden="true">
-                      +
-                    </span>
-                    {defaultPaneKind === 'claude' ? 'New agent' : 'New terminal'}
-                  </button>
                 </div>
               )}
             </div>
@@ -487,6 +506,8 @@ interface PaneRowProps {
   pane: Pane
   /** Its workspace's folder, so a workbench pane can say what it is. */
   rootDir: string
+  /** The clock a one-line row measures its "4 min ago" against. */
+  nowMs: number
   /** This is the focused pane of the active workspace. */
   active: boolean
   renaming: boolean
@@ -510,6 +531,7 @@ interface PaneRowProps {
 function PaneRow({
   pane,
   rootDir,
+  nowMs,
   active,
   renaming,
   onSelect,
@@ -526,9 +548,21 @@ function PaneRow({
 }: PaneRowProps): JSX.Element {
   const status = useRuntime((state) => state.status[pane.id]) ?? 'idle'
   const share = usePaneShare(pane.id)
+  const oneLine = status !== 'working' && status !== 'attention'
+  // Only a one-line row shows an age, so a working pane's activity stamps never
+  // re-render its row.
+  const lastActivityMs = useRuntime((state) => (oneLine ? (state.lastActivity[pane.id] ?? 0) : 0))
+  const text = rowText({
+    kind: pane.kind,
+    status,
+    subtitle: paneSubtitle(pane, status, rootDir),
+    lastActivityMs,
+    nowMs
+  })
 
   const classes = ['ada-sb-row', 'ada-sb-pane']
-  if (active) classes.push('ada-sb-pane--active')
+  classes.push(text.sub ? 'ada-sb-pane--two' : 'ada-sb-pane--one')
+  if (active) classes.push('ada-sb-pane--active', 'ada-row-sel')
   if (pane.color) classes.push('has-color')
   if (dragging) classes.push('ada-sb-row--dragging')
   if (dropEdge) classes.push(`ada-sb-row--drop-${dropEdge}`)
@@ -539,7 +573,7 @@ function PaneRow({
       style={paneColorVars(pane.color)}
       role="button"
       tabIndex={0}
-      title={pane.name}
+      title={share !== null ? `${pane.name} · ${share}% of window` : pane.name}
       // Drag to reorder within the workspace — never while renaming, so the
       // field keeps normal text selection.
       draggable={!renaming}
@@ -562,20 +596,23 @@ function PaneRow({
       onKeyDown={(event) => onRowKeyDown(event, onSelect)}
       onContextMenu={onContextMenu}
     >
-      <span className={`ada-sb-dot ada-sb-dot--${status}`} aria-hidden="true" />
+      <span
+        className={`ada-dot ada-dot--${status} ada-sb-dot ada-sb-dot--${status}`}
+        aria-hidden="true"
+      />
       {renaming ? (
         <RenameField initial={pane.name} onCommit={onCommitRename} onCancel={onCancelRename} />
       ) : (
         <>
           <span className="ada-sb-label">
             <span className="ada-sb-pane-name">{pane.name}</span>
-            <span className="ada-sb-sub">{paneSubtitle(pane, status, rootDir)}</span>
+            {text.sub && (
+              <span className={`ada-sb-sub${status === 'attention' ? ' ada-sb-sub--warn' : ''}`}>
+                {text.sub}
+              </span>
+            )}
           </span>
-          {pane.kind === 'claude' ? (
-            share !== null && <span className="ada-sb-share">{share}%</span>
-          ) : (
-            <span className="ada-sb-share ada-sb-share--none">—</span>
-          )}
+          {text.meta && <span className="ada-sb-meta">{text.meta}</span>}
         </>
       )}
     </div>
@@ -676,7 +713,7 @@ function SidebarRail(): JSX.Element {
           title="New pane"
           onClick={() => addPane(workspace.id, { kind: defaultPaneKind })}
         >
-          +
+          <Plus size={ROW_ICON} />
         </button>
       )}
       <span className="ada-sb-rail-spacer" />
@@ -698,7 +735,7 @@ function RailDot({ pane, onSelect }: { pane: Pane; onSelect: () => void }): JSX.
   return (
     <button
       type="button"
-      className={`ada-sb-rail-dot ada-sb-dot--${status}${pane.color ? ' has-color' : ''}`}
+      className={`ada-sb-rail-dot ada-dot ada-dot--${status} ada-sb-dot--${status}${pane.color ? ' has-color' : ''}`}
       style={paneColorVars(pane.color)}
       title={pane.name}
       aria-label={pane.name}

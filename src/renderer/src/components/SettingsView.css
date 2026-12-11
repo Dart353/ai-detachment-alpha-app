@@ -1,63 +1,89 @@
-/* The settings shell (design README 1f): a fixed left nav with Done pinned to its
-   bottom, and a scrolling content column. The sections themselves are styled by
+/* The settings shell (Layered sheets, "Settings pages"): a nav on the base plane
+   whose selected item is a tab joined to the content sheet beside it, and the
+   sheet itself, scrolling a 680px column. The sections themselves are styled by
    settings/settings.css. */
 
 .ada-settings {
   flex: 1;
   min-height: 0;
   display: flex;
-  background: var(--ada-bg-window);
+  background: var(--ada-plane-base);
   font-family: var(--ada-font-ui);
 }
 
+/* The right padding is the sheet inset the selected tab reaches across, and
+   overflow stays visible so the tab's fillets can draw outside the nav. The
+   Back row and its 20px gap keep the first item's fillet clear of the sheet's
+   20px top corner. */
 .ada-settings-nav {
   width: var(--ada-size-settings-nav);
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 18px 10px;
-  background: var(--ada-bg-sidebar);
-  border-right: 1px solid var(--ada-line-06);
+  padding: 12px var(--ada-sheet-inset) 12px 10px;
+  background: var(--ada-plane-base);
+  overflow: visible;
 }
 
+.ada-settings-back,
 .ada-settings-nav-item {
-  padding: 7px 12px;
-  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  flex: none;
+  padding: 0 12px;
+  border: none;
   border-radius: var(--ada-radius-row);
   background: transparent;
-  font-family: inherit;
-  font-size: 12px;
+  font: var(--ada-type-ui);
   text-align: left;
   color: var(--ada-text-secondary);
   cursor: pointer;
+  transition: background 120ms;
 }
 
+.ada-settings-back {
+  margin-bottom: 18px;
+}
+
+.ada-settings-back-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ada-settings-back:hover,
 .ada-settings-nav-item:hover {
-  background: var(--ada-line-05);
-  color: var(--ada-text-primary);
+  background: var(--ada-wash);
 }
 
+.ada-settings-icon {
+  flex: none;
+  color: var(--ada-text-dim);
+}
+
+/* The selected item: .ada-row-tab paints the sheet tone, the 10 0 0 10 corners
+   and the fillets; this only sets the type. No accent. */
 .ada-settings-nav-item--active,
 .ada-settings-nav-item--active:hover {
+  background: var(--ada-plane-sheet);
+  border-radius: 10px 0 0 10px;
   font-weight: 600;
-  color: var(--ada-accent-text);
-  /* no token: the 1f nav tint sits a touch below the workspace tab's .12 */
-  background: rgba(var(--ada-accent-rgb), 0.1);
-  border-color: rgba(var(--ada-accent-rgb), 0.22);
-}
-
-.ada-settings-nav-spacer {
-  flex: 1;
-}
-
-.ada-settings-done {
-  width: 100%;
+  color: var(--ada-text-strong);
 }
 
 .ada-settings-content {
+  position: relative;
   flex: 1;
   min-width: 0;
-  padding: 34px 44px;
+  margin: 0 var(--ada-sheet-inset) var(--ada-sheet-inset) 0;
   overflow-y: auto;
+}
+
+.ada-settings-col {
+  width: 680px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
 }

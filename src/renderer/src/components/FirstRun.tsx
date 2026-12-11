@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import { ChevronRight } from 'lucide-react'
 import Logo from './Logo'
 import { Button } from './ui'
 import { useApp } from '../store/app'
@@ -7,7 +8,7 @@ import './FirstRun.css'
 /** How many folders the first-run list offers before it stops being a shortcut. */
 const MAX_ROWS = 6
 
-/** `/home/me/dev/api` → `~/dev/api`, so the column reads as a place, not a path. */
+/** `/home/me/dev/api` becomes `~/dev/api`, so the column reads as a place, not a path. */
 function shorten(path: string, home: string): string {
   if (!home || !path.startsWith(home)) return path
   const rest = path.slice(home.length)
@@ -53,9 +54,9 @@ export default function FirstRun(): JSX.Element {
   const rows = recents.slice(0, MAX_ROWS)
 
   return (
-    <div className="ada-firstrun">
+    <div className="ada-firstrun ada-sheet">
       <Logo width={66} height={40} strokeWidth={2.6} />
-      <div className="ada-firstrun-brand">AI DETACHMENT ALPHA</div>
+      <div className="ada-firstrun-brand">AI Detachment Alpha</div>
       <div className="ada-firstrun-headline">Open a folder to start</div>
       <div className="ada-firstrun-explainer">
         A workspace is a folder. Sessions you spawn inside it share its directory and survive tab
@@ -72,7 +73,7 @@ export default function FirstRun(): JSX.Element {
 
       {rows.length > 0 && (
         <div className="ada-firstrun-recent">
-          <div className="ada-firstrun-recent-label">RECENT</div>
+          <div className="ada-firstrun-recent-label">Recent</div>
           <div className="ada-firstrun-recent-list">
             {rows.map((recent) => (
               <button
@@ -81,7 +82,7 @@ export default function FirstRun(): JSX.Element {
                 className="ada-firstrun-recent-row"
                 onClick={() => openWorkspace(recent.rootDir)}
               >
-                <span className="ada-firstrun-recent-caret">▸</span>
+                <ChevronRight size={14} className="ada-firstrun-recent-caret" />
                 <span className="ada-firstrun-recent-name">{recent.name}</span>
                 <span className="ada-firstrun-recent-path">{shorten(recent.rootDir, home)}</span>
               </button>

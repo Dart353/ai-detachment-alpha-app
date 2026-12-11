@@ -1,18 +1,17 @@
-/* The context menu (design README 1c). Same surface as Popover, plus the row
-   geometry every menu in the app shares: 7px 10px, 6px radius, 12px labels. */
+/* The context menu. Same float as Popover, plus the row geometry every menu in
+   the app shares: 30px rows, row radius, 13px labels. */
 
 .ada-menu {
   position: fixed;
   z-index: 70;
-  padding: 8px;
-  background: var(--ada-bg-popover);
-  border: 1px solid var(--ada-line-12);
+  padding: 6px;
+  background: var(--ada-plane-tile);
   border-radius: var(--ada-radius-popover);
-  box-shadow: var(--ada-shadow-popover);
+  box-shadow: var(--ada-shadow-float);
   color: var(--ada-text-primary);
   font-family: var(--ada-font-ui);
-  font-size: 12px;
-  animation: ada-menu-in 120ms ease-out;
+  font-size: 13px;
+  animation: ada-float-in 160ms ease-out;
 }
 
 /* Flyouts are absolutely placed against the viewport too, and inherit the width
@@ -21,15 +20,6 @@
   width: max-content;
   min-width: 180px;
   max-width: 320px;
-}
-
-@keyframes ada-menu-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .ada-menu-list {
@@ -45,19 +35,26 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--ada-radius-row);
   background: transparent;
-  color: var(--ada-text-secondary);
-  font-size: 12px;
+  color: var(--ada-text-primary);
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
+  transition: background 120ms;
+}
+
+/* Fills its menu, so the global focus ring is drawn inside the row. */
+.ada-menu-item:focus-visible {
+  outline-offset: -2px;
 }
 
 .ada-menu-item:hover:not(:disabled),
 .ada-menu-item-active:not(:disabled) {
-  background: rgba(var(--ada-accent-rgb), 0.1);
+  background: var(--ada-wash-hover);
   color: var(--ada-text-strong);
 }
 
@@ -77,7 +74,7 @@
   justify-content: center;
   flex: 0 0 16px;
   width: 16px;
-  color: var(--ada-text-muted);
+  color: var(--ada-text-dim);
 }
 
 .ada-menu-item-danger .ada-menu-icon {
@@ -93,30 +90,27 @@
 
 .ada-menu-hint {
   flex: 0 0 auto;
-  font-family: var(--ada-font-mono);
-  font-size: 10px;
-  color: var(--ada-text-muted);
+  font-family: var(--ada-font-ui);
+  font-size: 11.5px;
+  color: var(--ada-text-dim);
 }
 
 .ada-menu-chevron {
   flex: 0 0 auto;
-  color: var(--ada-text-muted);
-  font-size: 13px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ada-text-dim);
 }
 
+/* Groups are separated by space, not lines. */
 .ada-menu-divider {
-  height: 1px;
-  margin: 6px 4px;
-  background: var(--ada-line-08);
+  height: 6px;
 }
 
 .ada-menu-section {
   padding: 6px 10px 4px;
-  font-size: 9.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--ada-text-muted);
 }
 
@@ -129,21 +123,18 @@
   color: var(--ada-text-muted);
 }
 
+/* A well; focus is the global ring. */
 .ada-menu-search {
   display: block;
   width: 100%;
   margin-bottom: 6px;
   padding: 6px 8px;
-  border: 1px solid var(--ada-line-12);
-  border-radius: var(--ada-radius-button);
-  background: var(--ada-line-05);
+  border: none;
+  border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-primary);
-  font-size: 12px;
-  outline: none;
-}
-
-.ada-menu-search:focus {
-  border-color: var(--ada-accent-pane-border);
+  font-size: 13px;
 }
 
 @media (prefers-reduced-motion: reduce) {

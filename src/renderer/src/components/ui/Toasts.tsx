@@ -17,21 +17,21 @@ export interface ToastsProps {
 }
 
 /**
- * How long a toast should stand. A toast carrying an action has to outlive the
- * moment it takes to notice and reach for it; one that is only telling you
- * something can go as soon as it has been read.
+ * How long a toast should stand. A toast carrying an action is the one that needs
+ * you, so it has to outlive the moment it takes to notice and reach for it (10 s);
+ * one that is only telling you something leaves after 5 s.
  *
  * Exported rather than applied here because the timers belong to whoever owns the
  * toast list — this component is presentational and holds no state of its own.
  */
 export function toastTtl(toast: Toast): number {
-  return toast.action ? 10000 : 4200
+  return toast.action ? 10000 : 5000
 }
 
 /**
- * The bottom-right toast stack. Errors get a warn-coloured bar down their left
- * edge rather than a red card: the palette has no red, and a failed spawn is
- * information, not an alarm.
+ * The bottom-right toast stack. An error's message takes the warn colour rather
+ * than a red card: the palette has no red, and a failed spawn is a warning to
+ * act on, not an alarm.
  */
 export function Toasts({ toasts, onDismiss, className }: ToastsProps): JSX.Element | null {
   if (toasts.length === 0) return null
@@ -63,7 +63,7 @@ export function Toasts({ toasts, onDismiss, className }: ToastsProps): JSX.Eleme
             aria-label="Dismiss"
             onClick={() => onDismiss(toast.id)}
           >
-            <X size={12} />
+            <X size={14} />
           </button>
         </div>
       ))}

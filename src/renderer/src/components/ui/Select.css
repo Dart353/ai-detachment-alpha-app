@@ -1,5 +1,6 @@
-/* The dropdown. Trigger reads as an outline button; the menu is the popover
-   surface with the context menu's row geometry, so the two never look unrelated. */
+/* The dropdown. The trigger is a field (the same well as a text input); the menu
+   is the float recipe with the context menu's row geometry, so the two never look
+   unrelated. */
 
 .ada-select {
   display: inline-block;
@@ -11,32 +12,30 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 9px;
-  /* no token: the .14 border alpha shared with the outline button */
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  height: 34px;
+  padding: 0 12px;
+  border: none;
   border-radius: var(--ada-radius-button);
-  background: transparent;
-  color: var(--ada-text-secondary);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
+  color: var(--ada-text-primary);
   font-family: var(--ada-font-ui);
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
 .ada-select-trigger:hover:not(:disabled) {
-  background: var(--ada-line-06);
-  border-color: var(--ada-line-16);
+  box-shadow: var(--ada-press-well), inset 0 0 0 1px var(--ada-wash-hover);
 }
 
 .ada-select-trigger:disabled {
-  color: var(--ada-text-disabled);
-  border-color: var(--ada-line-08);
+  opacity: 0.5;
   cursor: default;
 }
 
 .ada-select-sm .ada-select-trigger {
-  padding: 3px 7px;
-  font-size: 11.5px;
+  height: 28px;
 }
 
 .ada-select-value {
@@ -47,14 +46,13 @@
 }
 
 .ada-select-placeholder {
-  color: var(--ada-text-faint);
+  color: var(--ada-text-muted);
 }
 
 .ada-select-caret {
+  display: inline-flex;
   flex: 0 0 auto;
-  font-size: 9px;
-  line-height: 1;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-dim);
 }
 
 .ada-select-menu {
@@ -62,14 +60,13 @@
   display: flex;
   flex-direction: column;
   padding: 6px;
-  background: var(--ada-bg-popover);
-  border: 1px solid var(--ada-line-12);
+  background: var(--ada-plane-tile);
   border-radius: var(--ada-radius-popover);
-  box-shadow: var(--ada-shadow-popover);
+  box-shadow: var(--ada-shadow-float);
   font-family: var(--ada-font-ui);
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
-  animation: ada-select-in 120ms ease-out;
+  animation: ada-float-in 160ms ease-out;
 }
 
 .ada-select-list {
@@ -80,21 +77,22 @@
 .ada-select-option {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
+  height: 30px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--ada-radius-row);
   background: transparent;
-  color: var(--ada-text-secondary);
-  font-size: 12px;
+  color: var(--ada-text-primary);
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
 .ada-select-option-active:not(:disabled) {
-  background: rgba(var(--ada-accent-rgb), 0.1);
-  color: var(--ada-text-strong);
+  background: var(--ada-wash-hover);
 }
 
 .ada-select-option:disabled {
@@ -109,7 +107,7 @@
   justify-content: center;
   flex: 0 0 14px;
   width: 14px;
-  color: var(--ada-accent);
+  color: var(--ada-text-secondary);
 }
 
 .ada-select-label {
@@ -126,27 +124,21 @@
 
 .ada-select-search {
   flex: 0 0 auto;
+  height: 30px;
   margin-bottom: 6px;
-  padding: 6px 8px;
-  border: 1px solid var(--ada-line-12);
+  padding: 0 10px;
+  border: none;
   border-radius: var(--ada-radius-button);
-  background: var(--ada-line-05);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-primary);
-  font-size: 12px;
-  outline: none;
+  font-family: var(--ada-font-ui);
+  font-size: 13px;
+  user-select: text;
 }
 
-.ada-select-search:focus {
-  border-color: var(--ada-accent-pane-border);
-}
-
-@keyframes ada-select-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.ada-select-search::placeholder {
+  color: var(--ada-text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,8 @@
 /* The workbench view: a rail of tasks beside the selected one, with the comment
    box pinned under it. It sizes to its pane, not the window: a narrow pane
-   stacks the rail above the task. */
+   stacks the rail above the task. It sits in the pane's deep body, so wells are
+   kept for fields and everything else separates by tone and space: rows wash on
+   hover, the selected row and the cards take the tile tone. */
 
 /* The container the narrow layout is measured against; a container query
    cannot restyle the container itself, so the layout lives one level in. */
@@ -11,37 +13,30 @@
 
 .ada-wb-frame {
   display: flex;
+  gap: 16px;
   height: 100%;
   min-height: 0;
-  background: var(--ada-bg-window);
   color: var(--ada-text-secondary);
   font-family: var(--ada-font-ui);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .ada-wb button {
   font: inherit;
   color: inherit;
   background: none;
-  border: 0;
+  border: none;
   padding: 0;
   text-align: left;
   cursor: pointer;
 }
 
-.ada-wb button:focus-visible,
-.ada-wb textarea:focus-visible,
-.ada-wb input:focus-visible {
-  outline: 1px solid var(--ada-accent-pane-border);
-  outline-offset: 1px;
-}
-
 /* The status dot: accent while working, warn when the user is wanted, green once done. */
 .ada-wb-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--ada-accent);
 }
@@ -64,7 +59,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   padding: 24px;
   text-align: center;
   color: var(--ada-text-muted);
@@ -86,15 +81,13 @@
   flex-direction: column;
   width: 248px;
   min-height: 0;
-  border-right: 1px solid var(--ada-line-08);
-  background: var(--ada-bg-pane-header);
 }
 
 .ada-wb-rail-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 14px 14px 8px;
+  padding: 4px 8px 8px;
 }
 .ada-wb-rail-title {
   color: var(--ada-text-strong);
@@ -102,42 +95,50 @@
 }
 .ada-wb-rail-count {
   color: var(--ada-text-dim);
-  font-size: 11px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
+/* A well: the field is pressed in. The global focus ring is drawn on the well,
+   not the bare input inside it. */
 .ada-wb-filter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 10px 6px;
+  gap: 8px;
+  margin: 0 0 8px;
   padding: 0 8px;
   height: 28px;
-  border: 1px solid var(--ada-line-10);
   border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-muted);
+}
+.ada-wb-filter:has(input:focus-visible) {
+  outline: 2px solid var(--ada-focus-ring);
+  outline-offset: 2px;
 }
 .ada-wb-filter input {
   flex: 1;
   min-width: 0;
-  border: 0;
+  border: none;
   background: none;
   color: var(--ada-text-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   outline: none;
 }
-.ada-wb-filter:focus-within {
-  border-color: var(--ada-accent-pane-border);
+.ada-wb-filter input::placeholder {
+  color: var(--ada-text-dim);
 }
 
 .ada-wb-rail-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 6px 10px;
+  padding: 0 0 8px;
 }
 .ada-wb-rail-list .ada-wb-quiet {
-  padding: 10px 8px;
+  padding: 8px;
 }
 
 .ada-wb-group-head,
@@ -147,11 +148,9 @@
   justify-content: space-between;
   width: 100%;
   padding: 12px 8px 4px;
-  color: var(--ada-text-dim);
-  font-size: 10px;
+  color: var(--ada-text-secondary);
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .ada-wb-group-head.is-wanting {
   color: var(--ada-warn);
@@ -159,8 +158,9 @@
 .ada-wb-group-head span:last-child {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  letter-spacing: 0;
+  gap: 4px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .ada-wb button.ada-wb-row {
@@ -168,19 +168,24 @@
   align-items: flex-start;
   gap: 8px;
   width: 100%;
+  min-height: var(--ada-size-row);
   padding: 7px 8px;
-  border: 1px solid transparent;
   border-radius: var(--ada-radius-row);
+  transition: background 120ms;
 }
 .ada-wb-row > .ada-wb-dot {
-  margin-top: 7px;
+  margin-top: 5px;
 }
 .ada-wb-row:hover {
-  background: var(--ada-line-05);
+  background-color: var(--ada-wash);
 }
 .ada-wb button.ada-wb-row.is-selected {
-  background: var(--ada-accent-row-bg);
-  border-color: var(--ada-accent-row-border);
+  background: var(--ada-plane-tile);
+  border-radius: 10px;
+}
+.ada-wb button.ada-wb-row:focus-visible,
+.ada-wb button.ada-wb-pick:focus-visible {
+  outline-offset: -2px;
 }
 .ada-wb-row-text {
   flex: 1;
@@ -199,16 +204,17 @@
 }
 .ada-wb-row-sub {
   color: var(--ada-text-muted);
-  font-size: 11px;
+  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ada-wb-row-age {
   flex: none;
-  color: var(--ada-text-faint);
-  font-size: 10px;
-  line-height: 20px;
+  color: var(--ada-text-dim);
+  font-size: 11.5px;
+  line-height: 17.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* === the task ============================================================== */
@@ -224,15 +230,15 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 26px 18px;
+  padding: 4px 12px 16px;
   overflow-wrap: anywhere;
 }
 
 .ada-wb-title {
   /* clear of the pane's source toggle in the corner */
-  margin: 0 28px 6px 0;
+  margin: 0 28px 8px 0;
   color: var(--ada-text-strong);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -242,9 +248,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin: 0 0 18px;
+  margin: 0 0 20px;
   color: var(--ada-text-muted);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .ada-wb-meta strong {
   color: var(--ada-text-primary);
@@ -255,27 +261,33 @@
 }
 .ada-wb button.ada-wb-owner {
   text-decoration: underline;
-  text-decoration-color: var(--ada-line-16);
+  text-decoration-color: var(--ada-text-faint);
   text-underline-offset: 3px;
 }
 .ada-wb button.ada-wb-owner:hover {
   color: var(--ada-text-primary);
 }
 
+/* The question: the one card in the warn tone, because it is "needs you". */
 .ada-wb button.ada-wb-ask {
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 100%;
   margin: 0 0 20px;
-  padding: 12px 14px;
-  border: 1px solid rgba(var(--ada-warn-rgb), 0.4);
+  padding: 12px 16px;
   border-radius: var(--ada-radius-card);
   background: rgba(var(--ada-warn-rgb), 0.08);
+  box-shadow: var(--ada-light-top);
+  transition: background 120ms;
+}
+.ada-wb button.ada-wb-ask:hover,
+.ada-wb button.ada-wb-ask.is-target {
+  background-color: rgba(var(--ada-warn-rgb), 0.12);
 }
 .ada-wb-ask-head {
   color: var(--ada-warn);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 .ada-wb-ask-text {
@@ -284,30 +296,32 @@
 }
 .ada-wb-ask-hint {
   color: var(--ada-text-dim);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .ada-wb-part {
-  margin: 0 0 22px;
+  margin: 0 0 24px;
 }
 
 .ada-wb-h {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0 0 8px;
   color: var(--ada-text-primary);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 .ada-wb-h-count {
   color: var(--ada-text-dim);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .ada-wb-h-right {
   margin-left: auto;
   color: var(--ada-text-muted);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Anything the comment box can be aimed at. */
@@ -315,20 +329,21 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 5px 28px 5px 8px;
+  min-height: var(--ada-size-row);
+  padding: 6px 28px 6px 8px;
   margin: 0 -8px;
   width: calc(100% + 16px);
-  border: 1px solid transparent;
   border-radius: var(--ada-radius-row);
+  transition: background 120ms;
 }
 .ada-wb-pick:hover {
-  background: var(--ada-line-05);
+  background-color: var(--ada-wash);
 }
 .ada-wb-pick-icon {
   position: absolute;
-  top: 9px;
+  top: 10px;
   right: 9px;
   color: var(--ada-text-dim);
   opacity: 0;
@@ -337,10 +352,11 @@
 .ada-wb-pick.is-target .ada-wb-pick-icon {
   opacity: 1;
 }
+/* The part the comment box is aimed at: one wash brighter than whatever tone
+   it already has, so a tile stays a tile. */
 .ada-wb button.is-target,
 .ada-wb-artifacts li.is-target {
-  border-color: var(--ada-accent-row-border);
-  background: var(--ada-accent-row-bg);
+  background-image: linear-gradient(var(--ada-wash-hover), var(--ada-wash-hover));
 }
 
 .ada-wb button.ada-wb-now {
@@ -353,18 +369,15 @@
 .ada-wb-shots {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 .ada-wb button.ada-wb-shot {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ada-line-10);
-  border-radius: var(--ada-radius-card);
+  border-radius: var(--ada-radius-row);
   overflow: hidden;
-  background: var(--ada-bg-term);
-}
-.ada-wb button.ada-wb-shot:hover {
-  border-color: var(--ada-line-16);
+  background-color: var(--ada-plane-tile);
+  box-shadow: var(--ada-light-top);
 }
 .ada-wb-shot img,
 .ada-wb-shot video {
@@ -379,24 +392,26 @@
   place-items: center;
   height: 132px;
   color: var(--ada-text-dim);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 .ada-wb-shot-caption {
-  padding: 7px 9px;
-  border-top: 1px solid var(--ada-line-08);
-  background: var(--ada-bg-pane-header);
+  padding: 8px;
   color: var(--ada-text-tertiary);
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.4;
+  transition: background 120ms;
+}
+.ada-wb button.ada-wb-shot:hover .ada-wb-shot-caption {
+  background: var(--ada-wash);
+  color: var(--ada-text-secondary);
 }
 
 .ada-wb-zoom {
   position: relative;
-  margin: 0 0 10px;
-  border: 1px solid var(--ada-line-10);
-  border-radius: var(--ada-radius-card);
+  margin: 0 0 12px;
+  border-radius: var(--ada-radius-row);
   overflow: hidden;
-  background: var(--ada-bg-term);
+  background: var(--ada-scrim);
 }
 .ada-wb-zoom img,
 .ada-wb-zoom video {
@@ -413,30 +428,35 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1px solid var(--ada-line-12);
   border-radius: var(--ada-radius-chip);
-  background: var(--ada-bg-popover);
+  background: var(--ada-plane-tile);
+  box-shadow: var(--ada-lift-tile);
   color: var(--ada-text-tertiary);
+}
+.ada-wb button.ada-wb-zoom-close:hover {
+  color: var(--ada-text-primary);
 }
 
 /* === progress ============================================================== */
 
+/* Neutral, like every meter: dim for done, fainter for the step in hand, a
+   wash for the rest (a deep track would vanish on the pane's deep body). */
 .ada-wb-bar {
   display: flex;
-  gap: 3px;
-  margin: 0 0 10px;
+  gap: 4px;
+  margin: 0 0 12px;
 }
 .ada-wb-bar span {
   flex: 1;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--ada-line-12);
+  height: 4px;
+  border-radius: var(--ada-radius-chip);
+  background: var(--ada-wash-hover);
 }
 .ada-wb-bar .is-done {
-  background: var(--ada-done);
+  background: var(--ada-text-dim);
 }
 .ada-wb-bar .is-working {
-  background: var(--ada-accent);
+  background: var(--ada-text-faint);
 }
 
 .ada-wb-steps,
@@ -448,7 +468,10 @@
 }
 .ada-wb-step svg:first-child {
   flex: none;
-  margin-top: 3px;
+  margin-top: 2px;
+}
+.ada-wb-step.is-done {
+  color: var(--ada-text-muted);
 }
 .ada-wb-step.is-done svg:first-child {
   color: var(--ada-done);
@@ -470,98 +493,112 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 -8px;
-  padding: 3px 8px;
-  border: 1px solid transparent;
+  margin: 0 0 4px;
+  padding: 6px 8px 6px 12px;
   border-radius: var(--ada-radius-row);
+  background-color: var(--ada-plane-tile);
+  box-shadow: var(--ada-light-top);
 }
 .ada-wb button.ada-wb-link {
+  flex: 1;
+  min-width: 0;
   color: var(--ada-text-primary);
   text-decoration: underline;
-  text-decoration-color: var(--ada-line-16);
+  text-decoration-color: var(--ada-text-faint);
   text-underline-offset: 3px;
 }
 .ada-wb button.ada-wb-link:hover:not(:disabled) {
-  text-decoration-color: var(--ada-accent);
+  text-decoration-color: var(--ada-text-muted);
 }
 .ada-wb button.ada-wb-link:disabled {
-  color: var(--ada-text-dim);
+  color: var(--ada-text-disabled);
   cursor: default;
 }
 .ada-wb button.ada-wb-comment {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--ada-text-dim);
+  width: 24px;
+  height: 24px;
+  color: var(--ada-text-muted);
   border-radius: var(--ada-radius-chip);
+  transition: background 120ms;
 }
 .ada-wb button.ada-wb-comment:hover {
   color: var(--ada-text-primary);
-  background: var(--ada-line-08);
+  background: var(--ada-wash-hover);
 }
 
 .ada-wb-notes li {
   margin: 0 0 8px;
-  padding-left: 10px;
-  border-left: 2px solid var(--ada-line-12);
+  padding: 8px 12px;
+  border-radius: var(--ada-radius-row);
+  background: var(--ada-plane-tile);
+  box-shadow: var(--ada-light-top);
   color: var(--ada-text-secondary);
 }
 .ada-wb-note-about {
   display: block;
   color: var(--ada-text-dim);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 /* === composer ============================================================== */
 
 .ada-wb-composer {
   flex: none;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--ada-line-08);
-  background: var(--ada-bg-pane-header);
+  padding: 12px 0 0;
 }
+/* The comment's aim: a neutral chip. */
 .ada-wb-target {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   max-width: 100%;
-  margin: 0 0 6px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--ada-accent-tab-border);
+  margin: 0 0 8px;
+  padding: 2px 4px 2px 10px;
   border-radius: var(--ada-radius-chip);
-  background: var(--ada-accent-tab-bg);
-  color: var(--ada-accent-text);
-  font-size: 11px;
+  background: var(--ada-wash);
+  color: var(--ada-text-secondary);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
-.ada-wb-target button {
+.ada-wb .ada-wb-target button {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ada-radius-chip);
+  color: var(--ada-text-muted);
+  transition: background 120ms;
+}
+.ada-wb .ada-wb-target button:hover {
+  background: var(--ada-wash-hover);
+  color: var(--ada-text-primary);
 }
 .ada-wb-composer-row {
   display: flex;
   align-items: flex-end;
   gap: 8px;
 }
+/* A well, like every field. */
 .ada-wb-composer textarea {
   flex: 1;
   min-width: 0;
   min-height: 34px;
   max-height: 140px;
-  padding: 7px 10px;
-  border: 1px solid var(--ada-line-12);
-  border-radius: var(--ada-radius-button);
-  background: var(--ada-bg-term);
+  padding: 7px 12px;
+  border: none;
+  border-radius: var(--ada-radius-card);
+  background: var(--ada-plane-well);
+  box-shadow: var(--ada-press-well);
   color: var(--ada-text-primary);
   font: inherit;
   resize: none;
   field-sizing: content;
 }
 .ada-wb-composer textarea::placeholder {
-  color: var(--ada-text-faint);
+  color: var(--ada-text-dim);
 }
 .ada-wb button.ada-wb-send {
   flex: none;
@@ -569,19 +606,33 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: var(--ada-radius-button);
+  border-radius: var(--ada-radius-chip);
   background: var(--ada-accent);
-  color: var(--ada-bg-app);
+  color: var(--ada-ink-on-accent);
+  transition: background 120ms;
+}
+.ada-wb button.ada-wb-send:hover:not(:disabled) {
+  background: var(--ada-accent-hover);
+}
+.ada-wb button.ada-wb-send:active:not(:disabled) {
+  background: var(--ada-accent-press);
 }
 .ada-wb button.ada-wb-send:disabled {
-  background: var(--ada-line-10);
+  background: var(--ada-wash-hover);
   color: var(--ada-text-disabled);
   cursor: default;
 }
 .ada-wb-problem {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--ada-warn);
-  font-size: 12px;
+  font-size: 12.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ada-wb button,
+  .ada-wb-shot-caption {
+    transition: none;
+  }
 }
 
 /* === a narrow pane ========================================================= */
@@ -589,20 +640,19 @@
 @container (max-width: 620px) {
   .ada-wb-frame:not(.ada-wb-empty) {
     flex-direction: column;
+    gap: 12px;
   }
   .ada-wb-rail {
     width: auto;
     max-height: 34%;
-    border-right: 0;
-    border-bottom: 1px solid var(--ada-line-08);
   }
   .ada-wb-main {
     min-height: 0;
   }
   .ada-wb-detail {
-    padding: 16px 16px 12px;
+    padding: 4px 8px 12px;
   }
   .ada-wb-title {
-    font-size: 17px;
+    font-size: 16px;
   }
 }

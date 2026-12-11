@@ -6,11 +6,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--ada-bg-window);
+  background: var(--ada-plane-base);
   color: var(--ada-text-primary);
 }
 
-/* The frameless window draws its own edge: hairline border, 10px radius. */
+/* The frameless window draws its own edge: hairline border, 10px radius. This
+   is the window edge, the one line the Layered sheets look keeps. */
 .ada-app--framed {
   border: 1px solid var(--ada-line-09);
   border-radius: 10px;
@@ -55,5 +56,5 @@
   position: absolute;
   inset: 0;
   display: flex;
-  background: var(--ada-bg-window);
+  background: var(--ada-plane-base);
 }

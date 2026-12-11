@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type JSX, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
+import { Button } from './Button'
 import './Modal.css'
 
 export interface ModalProps {
@@ -32,7 +34,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
 }
 
 /**
- * The house dialog: scrim, popover-surfaced card, and the three things a
+ * The house dialog: scrim, float card with a close button, and the three things a
  * hand-rolled backdrop always forgets — Tab stays inside the card, Escape
  * dismisses, and focus goes back to whatever opened it on close.
  *
@@ -49,6 +51,7 @@ export function Modal({
   className
 }: ModalProps): JSX.Element | null {
   const cardRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   // read inside effects only, so changing the handler never re-runs the trap
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -62,7 +65,11 @@ export function Modal({
     if (!open) return
     const restoreTo = document.activeElement as HTMLElement | null
     const card = cardRef.current
-    const target = card ? focusables(card)[0] ?? card : null
+    // the close button is never the first stop: focus lands where it would
+    // without it, and the button is reached by Tab like any other control
+    const target = card
+      ? focusables(card).find((element) => element !== closeRef.current) ?? card
+      : null
     target?.focus()
     return () => {
       // the opener may have unmounted with the dialog; focus() is a no-op then
@@ -137,6 +144,15 @@ export function Modal({
         )}
         <div className="ada-modal-body">{children}</div>
         {footer && <div className="ada-modal-footer">{footer}</div>}
+        {/* last in DOM so it is the last Tab stop; CSS pins it top-right */}
+        <Button
+          ref={closeRef}
+          variant="icon"
+          className="ada-modal-close"
+          aria-label="Close"
+          icon={<X size={16} />}
+          onClick={onClose}
+        />
       </div>
     </div>,
     document.body

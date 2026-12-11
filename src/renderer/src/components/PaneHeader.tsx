@@ -1,5 +1,5 @@
 /**
- * The 32px bar on top of every pane (design 2a "Pane headers", 4a).
+ * The 40px bar on top of every pane (style spec §6 "Grid view", 4a).
  *
  * Purely presentational: it reports gestures and renders what it is handed. The
  * pane owns the terminal, the store and the menu; this owns the inline rename
@@ -52,7 +52,7 @@ const KIND_LABEL: Record<PaneKind, string> = {
 }
 
 /**
- * The model as the header says it: `claude-opus-4-6-20260115` → `opus 4.6`.
+ * The model as the header says it: `claude-opus-4-6-20260115` becomes `opus 4.6`.
  * Leaves anything it does not recognise alone, and is idempotent, so a label
  * that was already shortened survives a second pass.
  */
@@ -119,7 +119,10 @@ export function PaneHeader({
       // the name swallows its own so renaming stays reachable
       onDoubleClick={onToggleMaximize}
     >
-      <span className={`ada-pane-dot ada-pane-dot-${status}`} title={STATUS_LABEL[status]} />
+      <span
+        className={`ada-dot ada-dot--${status} ada-pane-dot ada-pane-dot-${status}`}
+        title={STATUS_LABEL[status]}
+      />
       {renaming ? (
         <TextInput
           ref={inputRef}
@@ -145,6 +148,7 @@ export function PaneHeader({
           {name}
         </span>
       )}
+      <span className={`ada-pane-status ada-pane-status-${status}`}>{STATUS_LABEL[status]}</span>
       <span className="ada-pane-kind">
         {modelLabel ? shortModel(modelLabel) : (kindLabel ?? KIND_LABEL[kind])}
       </span>
@@ -153,13 +157,12 @@ export function PaneHeader({
           {accountLabel}
         </span>
       )}
-      <span className="ada-pane-spacer" />
       {sharePct != null && (
         <span className="ada-pane-share" title="Share of the current usage window">
           {sharePct}% of window
         </span>
       )}
-      <span className={`ada-pane-status ada-pane-status-${status}`}>{STATUS_LABEL[status]}</span>
+      <span className="ada-pane-spacer" />
       <span className="ada-pane-actions">
         <button
           className="ada-pane-action"
@@ -171,7 +174,7 @@ export function PaneHeader({
             onMenu({ clientX: rect.left, clientY: rect.bottom + 4 })
           }}
         >
-          <MoreHorizontal size={13} />
+          <MoreHorizontal size={14} />
         </button>
         <button
           className="ada-pane-action"
@@ -182,7 +185,7 @@ export function PaneHeader({
             onToggleMaximize()
           }}
         >
-          {maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          {maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
         <button
           className="ada-pane-action"
@@ -193,7 +196,7 @@ export function PaneHeader({
             onClose()
           }}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </span>
     </div>

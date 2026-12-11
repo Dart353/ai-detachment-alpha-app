@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react'
+import { Check } from 'lucide-react'
 import { Button, Select, TextInput, Toggle, type SelectOption } from '../ui'
 import { useApp } from '../../store/app'
 import { useRuntime } from '../../store/runtime'
@@ -89,41 +90,48 @@ export default function Agents(): JSX.Element {
 
       <div className="ada-set-cards">
         <div className="ada-set-card">
-          <SettingRow label="Default pane" description="What a split or a new tile opens as.">
-            <Select
-              value={settings.defaultPaneKind}
-              options={PANE_KIND_OPTIONS}
-              width={190}
-              ariaLabel="Default pane"
-              onChange={(value) =>
-                updateSettings({ defaultPaneKind: value === 'terminal' ? 'terminal' : 'claude' })
-              }
-            />
-          </SettingRow>
-          <SettingRow
-            label="Claude CLI path"
-            description="Only needed when the login shell cannot find it."
-          >
-            <TextInput
-              value={claudePath}
-              mono
-              size="sm"
-              placeholder="claude"
-              aria-label="Claude CLI path"
-              style={{ width: 220 }}
-              onChange={setClaudePath}
-              onEnter={commitClaudePath}
-              onBlur={(event) => commitClaudePath(event.currentTarget.value)}
-            />
-            <Button size="sm" disabled={probing} onClick={() => void check()}>
-              {probing ? 'Checking…' : 'Check'}
-            </Button>
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow label="Default pane" description="What a split or a new tile opens as.">
+              <Select
+                value={settings.defaultPaneKind}
+                options={PANE_KIND_OPTIONS}
+                width={190}
+                ariaLabel="Default pane"
+                onChange={(value) =>
+                  updateSettings({ defaultPaneKind: value === 'terminal' ? 'terminal' : 'claude' })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              label="Claude CLI path"
+              description="Only needed when the login shell cannot find it."
+            >
+              <TextInput
+                value={claudePath}
+                mono
+                size="sm"
+                placeholder="claude"
+                aria-label="Claude CLI path"
+                style={{ width: 220 }}
+                onChange={setClaudePath}
+                onEnter={commitClaudePath}
+                onBlur={(event) => commitClaudePath(event.currentTarget.value)}
+              />
+              <Button size="sm" disabled={probing} onClick={() => void check()}>
+                {probing ? 'Checking…' : 'Check'}
+              </Button>
+            </SettingRow>
+          </div>
           {probe && (
             <div className={`ada-set-probe ${probe.ok ? 'ada-set-ok' : 'ada-set-warn'}`}>
-              {probe.ok
-                ? `✓ ${probe.command} · ${probe.version ?? 'unknown version'} (${probe.source})`
-                : probe.error ?? 'Not found.'}
+              {probe.ok ? (
+                <>
+                  <Check size={14} aria-hidden="true" className="ada-set-ok-icon" />
+                  {`${probe.command} · ${probe.version ?? 'unknown version'} (${probe.source})`}
+                </>
+              ) : (
+                probe.error ?? 'Not found.'
+              )}
             </div>
           )}
         </div>
@@ -190,24 +198,26 @@ export default function Agents(): JSX.Element {
         </div>
 
         <div className="ada-set-card">
-          <SettingRow
-            label="Warn on usage"
-            description="Tints the limit meter once a window passes the threshold."
-          >
-            <Toggle
-              checked={settings.warnEnabled}
-              ariaLabel="Warn on usage"
-              onChange={(checked) => updateSettings({ warnEnabled: checked })}
-            />
-            <Stepper
-              value={settings.warnAtPct}
-              min={MIN_WARN_PCT}
-              max={MAX_WARN_PCT}
-              suffix="%"
-              ariaLabel="Usage warning threshold"
-              onChange={(value) => updateSettings({ warnAtPct: value })}
-            />
-          </SettingRow>
+          <div className="ada-set-rows">
+            <SettingRow
+              label="Warn on usage"
+              description="Tints the limit meter once a window passes the threshold."
+            >
+              <Toggle
+                checked={settings.warnEnabled}
+                ariaLabel="Warn on usage"
+                onChange={(checked) => updateSettings({ warnEnabled: checked })}
+              />
+              <Stepper
+                value={settings.warnAtPct}
+                min={MIN_WARN_PCT}
+                max={MAX_WARN_PCT}
+                suffix="%"
+                ariaLabel="Usage warning threshold"
+                onChange={(value) => updateSettings({ warnAtPct: value })}
+              />
+            </SettingRow>
+          </div>
         </div>
       </div>
     </>

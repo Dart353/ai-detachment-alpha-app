@@ -8,6 +8,7 @@
  * the canvas underneath, and a second shape is one click away again.
  */
 import type { JSX, RefObject } from 'react'
+import { Check } from 'lucide-react'
 import { selectActiveWorkspace, useApp } from '../store/app'
 import { matchPreset, ZONE_PRESETS, type Rect, type ZonePreset } from '../lib/zones'
 import { Popover } from './ui'
@@ -75,7 +76,7 @@ function LayoutTile({
       <span className="ada-layout-label">{preset.label}</span>
       {selected && (
         <span className="ada-layout-check" aria-hidden>
-          ✓
+          <Check size={12} />
         </span>
       )}
     </button>
@@ -129,16 +130,16 @@ export default function LayoutPicker({
       className="ada-layouts"
       ariaLabel="Workspace layout"
     >
-      <div className="ada-layout-section">GRIDS</div>
+      <div className="ada-layout-section">Grids</div>
       {section('grid')}
-      <div className="ada-layout-section ada-layout-section--next">ARRANGEMENTS</div>
+      <div className="ada-layout-section ada-layout-section--next">Arrangements</div>
       {section('arrangement')}
       <div className="ada-layout-footer">
         <button type="button" className="ada-layout-custom" disabled={disabled} onClick={edit}>
           Custom zones…
         </button>
         <button type="button" className="ada-layout-edit" disabled={disabled} onClick={edit}>
-          Edit layout →
+          Edit layout
         </button>
       </div>
     </Popover>

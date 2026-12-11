@@ -11,7 +11,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import { menuLeft } from '../../lib/menuPlacement'
 import './Select.css'
 
@@ -101,8 +101,8 @@ function seekEnabled(rows: VisibleOption[], from: number, direction: 1 | -1): nu
 
 /**
  * The house dropdown, replacing the native `<select>` (which ignores the theme and
- * renders as a bright OS control). A trigger shaped like an outline button opens a
- * listbox on the standard popover surface.
+ * renders as a bright OS control). A trigger shaped like a text field opens a
+ * listbox on the standard float surface.
  *
  * The menu's height is BUDGETED from the room actually around the trigger and the
  * list scrolls inside it. A fixed cap ignores how much space exists; once the menu
@@ -387,7 +387,7 @@ export function Select({
           {selected ? selected.label : placeholder ?? ''}
         </span>
         <span className="ada-select-caret" aria-hidden="true">
-          ▾
+          <ChevronDown size={14} />
         </span>
       </button>
       {/* Portalled to <body>: `position: fixed` resolves against the nearest
@@ -448,7 +448,7 @@ export function Select({
                     }}
                     onMouseEnter={() => !option.disabled && setActiveIndex(index)}
                   >
-                    <span className="ada-select-check">{isSelected && <Check size={12} />}</span>
+                    <span className="ada-select-check">{isSelected && <Check size={14} />}</span>
                     <span className="ada-select-label">{option.label}</span>
                   </button>
                 )

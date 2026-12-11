@@ -1,3 +1,7 @@
+> Superseded for look and tokens by `layered-sheets.md`. This file still describes screens and
+> interactions; where the two differ on colour, borders, type or icons, `layered-sheets.md`
+> wins.
+
 # Handoff: AI Detachment Alpha — Claude Code Terminal Multiplexer
 
 ## Overview

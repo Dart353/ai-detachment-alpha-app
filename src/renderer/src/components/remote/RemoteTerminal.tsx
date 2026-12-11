@@ -90,7 +90,7 @@ export function remoteSelectionKey(hostId: string, paneId: string): string {
 function isAppShortcut(event: KeyboardEvent): boolean {
   if (!event.ctrlKey && !event.metaKey) return false
   const key = event.key.toLowerCase()
-  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b'
+  if (!event.shiftKey) return /^[1-9]$/.test(key) || key === 'b' || key === 'n'
   // Shift+[ and Shift+] arrive as { and } on most layouts, so both spellings count.
   return key === 'm' || key === 'l' || key === '[' || key === ']' || key === '{' || key === '}'
 }

@@ -1,16 +1,18 @@
-/* The pane canvas (design 2a → "Grid area"): absolutely positioned slots, the
+/* The pane canvas (design 2a, "Grid area"): absolutely positioned slots, the
    dividers between them, and the drop preview drawn over the lot. */
 
-/* The design's 8px gutter is realised twice over: the canvas sits 4px inside the
-   grid area and every slot is inset another 4px from its percent rectangle, so
-   neighbours end up 8px apart and the outer margin is 8px as well. Absolutely
-   positioned children resolve their percentages against this box, which is also
-   what the divider drag measures pixels against. */
-/* No background of its own: the window surface shows between the panes, exactly
-   as the mockup's gutters do. */
+/* The design's 8px gutter is realised twice over: every slot is inset 4px from
+   its percent rectangle (Grid.tsx), so neighbours end up 8px apart; the canvas
+   then reaches 4px past the grid area's top and left edges and stops 4px short of
+   its right and bottom ones, so panes start flush under the titlebar and beside
+   the sidebar and keep 8px from the right and bottom edges. Absolutely positioned
+   children resolve their percentages against this box, which is also what the
+   divider drag measures pixels against. */
+/* No background of its own: the base plane shows between the panes, exactly as
+   the mockup's gutters do. */
 .ada-grid {
   position: absolute;
-  inset: 4px;
+  inset: -4px 4px 4px -4px;
 }
 
 .ada-grid-slot {
@@ -27,21 +29,23 @@
   min-height: 0;
 }
 
-/* The rectangle a drop would produce: accent outline over a faint accent wash.
-   Above the panes, and deaf to the pointer so it cannot eat the drop itself. */
+/* The rectangle a drop would produce: a focus-ring outline over a wash, drawn
+   inside the rect. Above the panes, and deaf to the pointer so it cannot eat the
+   drop itself. */
 .ada-grid-preview {
   position: absolute;
   z-index: 10;
-  border: 2px solid var(--ada-accent);
+  outline: 2px solid var(--ada-focus-ring);
+  outline-offset: -2px;
   border-radius: var(--ada-radius-pane);
-  background: var(--ada-accent-tab-bg);
+  background: var(--ada-wash-press);
   pointer-events: none;
 }
 
 /* A span (shift held): the same rect language, dashed so it reads as "grow
    over" rather than "move into". */
 .ada-grid-preview--span {
-  border-style: dashed;
+  outline-style: dashed;
 }
 
 /* One draggable handle per shared zone edge. The band is the whole gutter; the
@@ -67,7 +71,7 @@
 .ada-grid-divider::after {
   content: '';
   display: block;
-  background: var(--ada-accent);
+  background: var(--ada-line-16);
   opacity: 0;
   transition: opacity 120ms ease-out;
 }

@@ -28,7 +28,7 @@ export default function About(): JSX.Element {
       <div className="ada-set-cards">
         <div className="ada-set-card ada-about-card">
           <Logo width={66} height={40} strokeWidth={2.6} />
-          <div className="ada-about-brand">AI DETACHMENT ALPHA</div>
+          <div className="ada-about-brand">AI Detachment Alpha</div>
           <div className="ada-about-version">Version {version}</div>
           {profile?.test && <div className="ada-about-version">Test profile: {profile.name}</div>}
           <Updates />

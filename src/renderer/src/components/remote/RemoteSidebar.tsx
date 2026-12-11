@@ -8,9 +8,11 @@
  * Reuses the local sidebar's row classes so both trees read as the same thing.
  */
 import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
-import { ChevronDown, ChevronRight, Ellipsis, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis, Monitor, Plus } from 'lucide-react'
 import { Button, ContextMenu, Modal, type MenuItem } from '../ui'
 import { useRemote, waitingCount } from '../../store/remote'
+import { useNow } from '../../hooks/useUsage'
+import { shortAgo } from '../../lib/sidebarRow'
 import type { RemoteMachine } from '../../../../shared/types'
 import type { FeedPane, FeedWorkspace } from '../../../../shared/relayProtocol'
 import { NeedsYouChip } from '../WorkbenchBadge'
@@ -24,6 +26,12 @@ import './remote.css'
 /** Icon size for every glyph in the tree (design: 12–14px, muted grey). */
 const ICON = 13
 
+/** The machine heading's monitor glyph and its fold chevron (design: 14 and 12, dim). */
+const MACHINE_ICON = 14
+const MACHINE_CHEVRON = 12
+
+/** How often an offline machine's "seen 2 h ago" is re-read. */
+const SEEN_TICK_MS = 30_000
 
 type MenuAnchor =
   | { kind: 'machine'; hostId: string; x: number; y: number }
@@ -85,7 +93,7 @@ export function RemoteSidebar(): JSX.Element {
   return (
     <aside className="ada-sidebar">
       <div className="ada-sidebar-head">
-        <span className="ada-sidebar-title">MACHINES</span>
+        <span className="ada-sidebar-title">Machines</span>
         <Button
           variant="icon"
           size="sm"
@@ -163,22 +171,34 @@ interface MachineNodeProps {
   onWorkspaceMenu: (workspaceId: string, event: ReactMouseEvent) => void
 }
 
+/** "Online", or "Offline · seen 2 h ago" (just "Offline" when it was never seen). */
+function machineNote(machine: RemoteMachine, nowMs: number): string {
+  if (machine.online) return 'Online'
+  if (machine.lastSeen > 0) return `Offline · seen ${shortAgo(machine.lastSeen, nowMs)}`
+  return 'Offline'
+}
+
 function MachineNode({ machine, onMachineMenu, onWorkspaceMenu }: MachineNodeProps): JSX.Element {
   const folded = useRemote((state) => state.folded[machine.hostId] === true)
   const toggleFold = useRemote((state) => state.toggleFold)
+  const nowMs = useNow(SEEN_TICK_MS)
   const allPanes = machinePanes(machine)
   const waiting = waitingCount(allPanes)
-  const rowClasses = ['ada-sb-row', 'ada-sb-ws']
+  const rowClasses = ['ada-sb-row', 'ada-sb-ws', 'ada-remote-machine']
+  if (!machine.online) rowClasses.push('ada-remote-machine--offline')
 
   return (
-    <div className="ada-sb-node" style={machine.online ? undefined : { opacity: 0.55 }}>
-      <div className={rowClasses.join(' ')} title={machine.online ? undefined : 'Offline'}>
-        <FoldChevron folded={folded} noun="machine" onToggle={() => toggleFold(machine.hostId)} />
-        <span
-          className={`ada-sb-dot ada-sb-dot--${machine.online ? 'working' : 'exited'}`}
-          aria-hidden="true"
+    <div className="ada-sb-node">
+      <div className={rowClasses.join(' ')}>
+        <FoldChevron
+          folded={folded}
+          noun="machine"
+          size={MACHINE_CHEVRON}
+          onToggle={() => toggleFold(machine.hostId)}
         />
-        <span className="ada-sb-ws-name">{machineName(machine)}</span>
+        <Monitor size={MACHINE_ICON} className="ada-remote-machine-icon" aria-hidden="true" />
+        <span className="ada-remote-machine-name">{machineName(machine)}</span>
+        <span className="ada-remote-machine-note">{machineNote(machine, nowMs)}</span>
         {waiting > 0 ? (
           <span className="ada-sb-count" title="waiting for you">
             {waiting}
@@ -321,8 +341,10 @@ interface PaneRowProps {
 function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
   // A file viewer has no terminal to stream; it is listed, but not openable.
   const selectable = pane.kind !== 'viewer'
-  const classes = ['ada-sb-row', 'ada-sb-pane']
-  if (active) classes.push('ada-sb-pane--active')
+  const status = dotStatus(pane.status)
+  const twoLines = status === 'working' || status === 'attention'
+  const classes = ['ada-sb-row', 'ada-sb-pane', twoLines ? 'ada-sb-pane--two' : 'ada-sb-pane--one']
+  if (active) classes.push('ada-sb-pane--active', 'ada-row-sel')
   if (!selectable) classes.push('ada-remote-pane--inert')
 
   return (
@@ -341,15 +363,26 @@ function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
         }
       }}
     >
-      <span className={`ada-sb-dot ada-sb-dot--${dotStatus(pane.status)}`} aria-hidden="true" />
+      <span
+        className={`ada-dot ada-dot--${status} ada-sb-dot ada-sb-dot--${status}`}
+        aria-hidden="true"
+      />
       <span className="ada-sb-label">
         <span className="ada-sb-pane-name">{pane.name}</span>
-        <span className="ada-sb-sub">
-          {kindLabel(pane.kind)} · {pane.status === 'attention' ? 'waiting' : pane.status}
-        </span>
+        {twoLines && (
+          <span className={`ada-sb-sub${status === 'attention' ? ' ada-sb-sub--warn' : ''}`}>
+            {kindLabel(pane.kind)} · {pane.status === 'attention' ? 'waiting' : pane.status}
+          </span>
+        )}
       </span>
+      {!twoLines && <span className="ada-sb-meta">{statusWord(status)}</span>}
     </div>
   )
+}
+
+/** A one-line row's status, as its right-aligned meta: "Idle", "Done", "Exited". */
+function statusWord(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 /* === shared bits ============================================================ */
@@ -357,10 +390,11 @@ function PaneRow({ pane, active, onSelect }: PaneRowProps): JSX.Element {
 interface FoldChevronProps {
   folded: boolean
   noun: string
+  size?: number
   onToggle: () => void
 }
 
-function FoldChevron({ folded, noun, onToggle }: FoldChevronProps): JSX.Element {
+function FoldChevron({ folded, noun, size = ICON, onToggle }: FoldChevronProps): JSX.Element {
   return (
     <button
       type="button"
@@ -372,7 +406,7 @@ function FoldChevron({ folded, noun, onToggle }: FoldChevronProps): JSX.Element 
         onToggle()
       }}
     >
-      {folded ? <ChevronRight size={ICON} /> : <ChevronDown size={ICON} />}
+      {folded ? <ChevronRight size={size} /> : <ChevronDown size={size} />}
     </button>
   )
 }

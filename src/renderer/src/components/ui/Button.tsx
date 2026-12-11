@@ -5,7 +5,7 @@ export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'icon'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Visual weight. Defaults to 'outline' — the hairline-bordered button. */
+  /** Visual weight. Defaults to 'outline' — the wash-filled secondary button. */
   variant?: ButtonVariant
   size?: ButtonSize
   /** Rendered before the children, inside the same flex row. */

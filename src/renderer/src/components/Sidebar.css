@@ -1,5 +1,6 @@
-/* The sidebar: the workspace tree, its footer, and the collapsed rail
-   (design README "Sidebar", mockups 2a / 4a / 1b). */
+/* The sidebar: the New agent row, the workspace tree, its footer, and the
+   collapsed rail. It sits on the base plane; depth comes from tone, never from
+   lines (docs/design/layered-sheets.md, "Sidebar"). */
 
 .ada-sidebar {
   flex: none;
@@ -7,15 +8,64 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 8px 6px;
-  background: var(--ada-bg-sidebar);
-  border-right: 1px solid var(--ada-line-06);
+  padding: 8px;
+  background: var(--ada-plane-base);
   transition: width 120ms ease;
 }
 
 .ada-sidebar--rail {
   width: var(--ada-size-rail);
   padding: 0;
+}
+
+/* === the New agent row ====================================================== */
+
+.ada-sb-newagent {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-bottom: 8px;
+  padding: 0 8px 0 10px;
+  border: none;
+  border-radius: var(--ada-radius-row);
+  background: none;
+  font-size: 13px;
+  color: var(--ada-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms;
+}
+
+.ada-sb-newagent:hover:not(:disabled) {
+  background: var(--ada-wash);
+}
+
+.ada-sb-newagent:active:not(:disabled) {
+  background: var(--ada-wash-hover);
+}
+
+.ada-sb-newagent:disabled {
+  color: var(--ada-text-disabled);
+  cursor: default;
+}
+
+.ada-sb-newagent-plus {
+  flex: none;
+  color: var(--ada-text-dim);
+}
+
+.ada-sb-newagent:disabled .ada-sb-newagent-plus {
+  color: var(--ada-text-disabled);
+}
+
+.ada-sb-newagent-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* === header ================================================================= */
@@ -25,14 +75,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px 8px;
+  height: 28px;
+  padding: 0 4px 0 10px;
 }
 
 .ada-sidebar-title {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--ada-text-faint);
+  font-size: 12px;
+  color: var(--ada-text-muted);
 }
 
 /* === the tree =============================================================== */
@@ -44,7 +93,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  /* room for the insertion line drawn against the first and last rows */
+  /* room for the insertion bar drawn against the first and last rows */
   padding: 2px 0 8px;
 }
 
@@ -54,28 +103,35 @@
   gap: 2px;
 }
 
-/* Every row — workspace, pane, drop target — shares one shell so the accent
-   border on the active pane cannot shift its neighbours by a pixel. */
+/* 18px above each workspace after the first: the tree's 2px gap plus 16. */
+.ada-sidebar-tree > .ada-sb-node + .ada-sb-node {
+  margin-top: 16px;
+}
+
+/* Every row — workspace, pane, drop target — shares one shell. */
 .ada-sb-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  border: 1px solid transparent;
+  gap: 8px;
   border-radius: var(--ada-radius-row);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-sb-row:hover {
-  /* the faintest wash in the app; no token sits this low */
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ada-wash);
+}
+
+.ada-sb-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .ada-sb-row--dragging {
   opacity: 0.5;
 }
 
-/* The bar a reorder drag would land on. */
+/* The bar a reorder drag would land on, inset at the row's edge. */
 .ada-sb-row--drop-before::before,
 .ada-sb-row--drop-after::after {
   content: '';
@@ -84,25 +140,27 @@
   right: 2px;
   height: 2px;
   border-radius: 1px;
-  background: var(--ada-accent);
+  background: var(--ada-focus-ring);
+  pointer-events: none;
 }
 
 .ada-sb-row--drop-before::before {
-  top: -2px;
+  top: 0;
 }
 
 .ada-sb-row--drop-after::after {
-  bottom: -2px;
+  bottom: 0;
 }
 
-/* === workspace row ========================================================== */
+/* === workspace line ========================================================= */
 
 .ada-sb-ws {
-  padding: 7px 10px;
+  min-height: 28px;
+  padding: 0 10px;
 }
 
 /* A real hit target: 18px square around the 13px glyph, pulled left so the
-   glyph itself still sits where the mockup's 9px caret does. */
+   glyph itself sits on the row's text edge. */
 .ada-sb-chevron {
   flex: none;
   display: flex;
@@ -113,137 +171,99 @@
   margin-left: -5px;
   padding: 0;
   border: none;
-  border-radius: var(--ada-radius-chip);
+  border-radius: var(--ada-radius-inline);
   background: none;
   color: var(--ada-text-muted);
   cursor: pointer;
+  transition: background 120ms;
 }
 
 .ada-sb-chevron:hover {
-  background: var(--ada-line-08);
+  background: var(--ada-wash-hover);
   color: var(--ada-text-secondary);
+}
+
+.ada-sb-folder {
+  flex: none;
+  color: var(--ada-text-dim);
 }
 
 .ada-sb-ws-name {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ada-text-secondary);
+  font-size: 12.5px;
+  color: var(--ada-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ada-sb-ws--active .ada-sb-ws-name {
-  color: var(--ada-text-strong);
+  color: var(--ada-text-secondary);
 }
 
 .ada-sb-count {
   flex: none;
-  padding: 1px 6px;
-  border-radius: var(--ada-radius-chip);
-  background: var(--ada-line-06);
-  font-size: 10px;
-  color: var(--ada-text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
 }
 
-/* === nested panes =========================================================== */
+/* === agent rows ============================================================= */
 
 .ada-sb-children {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-left: 13px;
-  padding-left: 12px;
-  border-left: 1px solid var(--ada-line-10);
+  margin-left: 12px;
 }
 
 .ada-sb-pane {
-  padding: 6px 10px;
+  display: grid;
+  grid-template-columns: 7px 1fr auto;
+  column-gap: 11px;
+  padding: 6px 10px 7px 13px;
+  border-radius: 10px;
 }
 
-.ada-sb-pane--active {
-  background: var(--ada-accent-row-bg);
-  border-color: var(--ada-accent-row-border);
+.ada-sb-pane--one {
+  min-height: 32px;
 }
 
+.ada-sb-pane--two {
+  min-height: 46px;
+}
+
+/* On a two-line row the dot sits beside the name, not between the lines. */
+.ada-sb-pane--two .ada-sb-dot {
+  align-self: start;
+  margin-top: 6px;
+}
+
+/* The selected row is a tile-tone row (.ada-row-sel); held on hover so it does
+   not flicker to the wash. */
+.ada-sb-pane--active,
 .ada-sb-pane--active:hover {
-  background: var(--ada-accent-row-bg);
+  background: var(--ada-plane-tile);
 }
 
-/* A coloured pane carries its colour into the tree the way it does on the grid:
-   a stripe down the row's leading edge, and — when it is the focused one — its
-   own colour in place of the accent highlight. The status dot keeps its status
-   colour; the stripe is identity, the dot is state. The colour arrives as
-   --ada-pane-color from the row's inline style. */
+/* A coloured pane carries its colour into the tree as a 3px bar down the row's
+   leading edge; no wash. The status dot keeps its status colour: the bar is
+   identity, the dot is state. The colour arrives as --ada-pane-color from the
+   row's inline style. */
 .ada-sb-pane.has-color {
   box-shadow: inset 3px 0 0 var(--ada-pane-color);
-  /* the same translucent wash the pane header wears, a touch lighter here */
-  background: color-mix(in srgb, var(--ada-pane-color) 8%, transparent);
-}
-
-.ada-sb-pane.has-color:hover {
-  background: color-mix(in srgb, var(--ada-pane-color) 12%, transparent);
-}
-
-.ada-sb-pane--active.has-color,
-.ada-sb-pane--active.has-color:hover {
-  background: color-mix(in srgb, var(--ada-pane-color) 16%, transparent);
-  border-color: color-mix(in srgb, var(--ada-pane-color) 45%, transparent);
-}
-
-.ada-sb-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.ada-sb-dot--working {
-  background: var(--ada-accent);
-}
-
-/* A pane waiting on the operator is the one thing in the tree that moves. */
-.ada-sb-dot--attention {
-  background: var(--ada-warn);
-  animation: ada-sb-dot-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes ada-sb-dot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
-.ada-sb-dot--idle {
-  background: var(--ada-text-disabled);
-}
-
-.ada-sb-dot--done {
-  background: var(--ada-done);
-}
-
-/* A dead process reads as a hollow ring — present, but no longer lit. */
-.ada-sb-dot--exited {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--ada-text-disabled);
 }
 
 .ada-sb-label {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
 .ada-sb-pane-name {
-  font-size: 11.5px;
-  color: var(--ada-text-secondary);
+  font-size: 13px;
+  color: var(--ada-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -255,53 +275,33 @@
 }
 
 .ada-sb-sub {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ada-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ada-sb-share {
-  flex: none;
-  font-family: var(--ada-font-mono);
-  font-size: 10px;
-  color: var(--ada-text-muted);
+.ada-sb-sub--warn {
+  color: var(--ada-warn);
 }
 
-.ada-sb-share--none {
-  color: var(--ada-text-disabled);
+.ada-sb-meta {
+  flex: none;
+  justify-self: end;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ada-text-dim);
+  white-space: nowrap;
 }
 
 .ada-sb-rename {
+  grid-column: 2 / -1;
   flex: 1;
   min-width: 0;
 }
 
-/* === the spawn row and the empty state ====================================== */
-
-.ada-sb-new {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border: none;
-  border-radius: var(--ada-radius-row);
-  background: none;
-  font-size: 12px;
-  color: var(--ada-text-faint);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ada-sb-new:hover {
-  color: var(--ada-text-secondary);
-}
-
-.ada-sb-new-plus {
-  font-size: 13px;
-  line-height: 1;
-}
+/* === the empty state ======================================================== */
 
 .ada-sb-empty {
   display: flex;
@@ -312,13 +312,13 @@
 }
 
 .ada-sb-empty-text {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ada-text-muted);
 }
 
-/* The one glyph that is not a lucide icon: Claude Code's own mark. */
+/* Claude Code's own mark in the workspace menu, in the accent. */
 .ada-sb-glyph {
-  font-size: 12px;
+  display: flex;
   color: var(--ada-accent);
 }
 
@@ -326,14 +326,13 @@
 
 .ada-sidebar-foot {
   flex: none;
-  padding: 8px 6px 2px;
-  border-top: 1px solid var(--ada-line-06);
+  padding: 12px 6px 2px;
 }
 
 .ada-sb-path {
   font-family: var(--ada-font-mono);
-  font-size: 10px;
-  color: var(--ada-text-faint);
+  font-size: 11.5px;
+  color: var(--ada-text-muted);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -342,8 +341,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
-  font-size: 10px;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--ada-text-muted);
 }
 
@@ -372,28 +371,25 @@
   overflow: hidden;
 }
 
+/* Size, shape and status colour come from the .ada-dot recipe. */
 .ada-sb-rail-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
   padding: 0;
   border: none;
-  border-radius: 50%;
   cursor: pointer;
 }
 
 /* On the rail a coloured pane's dot wears its colour as a ring around the status
-   fill, separated from it by a sliver of the sidebar so the two never blur. */
+   fill, separated from it by a sliver of the base plane so the two never blur. */
 .ada-sb-rail-dot.has-color {
   box-shadow:
-    0 0 0 1.5px var(--ada-bg-sidebar),
+    0 0 0 1.5px var(--ada-plane-base),
     0 0 0 3px var(--ada-pane-color);
 }
 
-.ada-sb-rail-dot.has-color.ada-sb-dot--exited {
+.ada-sb-rail-dot.has-color.ada-dot--exited {
   box-shadow:
-    inset 0 0 0 1px var(--ada-text-disabled),
-    0 0 0 1.5px var(--ada-bg-sidebar),
+    inset 0 0 0 1.5px var(--ada-text-dim),
+    0 0 0 1.5px var(--ada-plane-base),
     0 0 0 3px var(--ada-pane-color);
 }
 
@@ -406,9 +402,7 @@
   padding: 0;
   border: none;
   background: none;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--ada-text-faint);
+  color: var(--ada-text-dim);
   cursor: pointer;
 }
 
@@ -426,11 +420,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ada-sidebar {
+  .ada-sidebar,
+  .ada-sb-row,
+  .ada-sb-chevron,
+  .ada-sb-newagent {
     transition: none;
-  }
-
-  .ada-sb-dot--attention {
-    animation: none;
   }
 }

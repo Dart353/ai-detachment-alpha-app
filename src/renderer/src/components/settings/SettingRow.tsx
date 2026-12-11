@@ -13,9 +13,10 @@ export interface SettingRowProps {
 }
 
 /**
- * One line of a settings card: wording on the left, control on the right, with a
- * hairline between neighbours. Every section builds from this so the label
- * column, the type sizes and the dividers can never drift between them.
+ * One tile row of a settings group: wording on the left, control on the right,
+ * set 1px apart from its neighbours by the group's tone. Every section builds
+ * from this so the label column, the type sizes and the seams can never drift
+ * between them.
  */
 export function SettingRow({ label, description, dimmed, children }: SettingRowProps): JSX.Element {
   return (
@@ -73,7 +74,7 @@ export function Stepper({
         disabled={value <= min}
         onClick={() => step(-1)}
       >
-        <Minus size={12} />
+        <Minus size={14} />
       </button>
       <span className="ada-set-stepper-value">
         {value}
@@ -86,7 +87,7 @@ export function Stepper({
         disabled={value >= max}
         onClick={() => step(1)}
       >
-        <Plus size={12} />
+        <Plus size={14} />
       </button>
     </div>
   )
